@@ -59,6 +59,21 @@ DECLARE
   v12 uuid := 'dccccccc-cccc-4ccc-dccc-cccccccccccc';
 BEGIN
 
+  -- 0. Ensure corresponding auth.users rows exist for seeded student profiles (satisfies profiles_id_fkey)
+  INSERT INTO auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  VALUES
+    (s1,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'alex.j@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"Alex Johnson"}'::jsonb, now(), now()),
+    (s2,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'maya.c@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"Maya Chen"}'::jsonb, now(), now()),
+    (s3,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'david.w@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"David Wu"}'::jsonb, now(), now()),
+    (s4,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ryan.c@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"Ryan Cooper"}'::jsonb, now(), now()),
+    (s5,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'sophia.l@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"Sophia Lane"}'::jsonb, now(), now()),
+    (s6,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'leo.m@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"Leo Martinez"}'::jsonb, now(), now()),
+    (s7,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'sarah.m@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"Sarah Mitchell"}'::jsonb, now(), now()),
+    (s8,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'james.k@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"James Kim"}'::jsonb, now(), now()),
+    (s9,  '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'elena.r@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"Elena Rostova"}'::jsonb, now(), now()),
+    (s10, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'marc.b@campus.edu', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"name":"Marc Bernard"}'::jsonb, now(), now())
+  ON CONFLICT DO NOTHING;
+
   -- 1. SEED 10 STUDENTS
   INSERT INTO profiles (id, name, username, email, avatar, bio, location, campus, college, department, year, is_verified, verified, verification_status, account_type, contact_whatsapp, contact_email, contact_instagram, show_contact, rating, review_count)
   VALUES

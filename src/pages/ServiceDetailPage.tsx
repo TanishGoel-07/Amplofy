@@ -12,6 +12,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { isListingAvailableForOrder } from '@/lib/orderLifecycle';
 import { mockServices } from '@/data/mockData';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -267,7 +268,9 @@ export default function ServiceDetailPage() {
                     {seller.name}
                   </h4>
                   {seller.isVerified && (
-                    <ShieldCheck className="w-4 h-4 text-[#0F766E]" title="Verified Provider" />
+                    <span title="Verified Provider">
+                      <ShieldCheck className="w-4 h-4 text-[#0F766E] dark:text-teal-400" />
+                    </span>
                   )}
                 </div>
                 <p className="text-xs text-slate-500">
@@ -331,7 +334,7 @@ export default function ServiceDetailPage() {
 
                     <h3 className="font-bold text-slate-900 text-sm mb-1">{pkg.title}</h3>
                     <div className="text-2xl font-extrabold text-slate-900 mb-3">
-                      ${pkg.price}
+                      ₹{Number(pkg.price || 0).toLocaleString('en-IN')}
                     </div>
 
                     <div className="space-y-2 text-xs text-slate-600 mb-4 pb-4 border-b border-slate-100">
@@ -489,7 +492,7 @@ export default function ServiceDetailPage() {
               </div>
               <div className="flex items-baseline justify-between">
                 <h3 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                  ${activePackage.price}
+                  ₹{Number(activePackage.price || 0).toLocaleString('en-IN')}
                 </h3>
                 <span className="text-xs font-medium text-slate-500">
                   {service.priceType === 'hourly' ? 'per hour' : 'fixed package'}
@@ -514,16 +517,33 @@ export default function ServiceDetailPage() {
 
             {/* Primary Action Buttons */}
             <div className="space-y-2.5 pt-1">
-              <Button
-                variant="primary"
-                size="lg"
-                className="w-full shadow-sm font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-600/30"
-                onClick={() => {
-                  setCheckoutModalOpen(true);
-                }}
-              >
-                Buy Service &amp; Pay (${activePackage.price})
-              </Button>
+              {(() => {
+                const availability = isListingAvailableForOrder(service);
+                if (!availability.available) {
+                  return (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-center space-y-1">
+                      <p className="text-xs font-bold text-red-800 uppercase tracking-wider">
+                        Currently Out of Stock
+                      </p>
+                      <p className="text-[11px] text-red-700">
+                        {availability.message}
+                      </p>
+                    </div>
+                  );
+                }
+                return (
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    className="w-full shadow-sm font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-600/30"
+                    onClick={() => {
+                      setCheckoutModalOpen(true);
+                    }}
+                  >
+                    Buy Service &amp; Pay (₹{Number(activePackage.price || 0).toLocaleString('en-IN')})
+                  </Button>
+                );
+              })()}
 
               <Button
                 variant="secondary"

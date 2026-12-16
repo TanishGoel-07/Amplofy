@@ -26,7 +26,7 @@ export function Tabs({
     return (
       <div
         role="tablist"
-        className={`inline-flex items-center p-1 bg-slate-100 rounded-xl space-x-1 ${className}`}
+        className={`inline-flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl space-x-1 ${className}`}
       >
         {tabs.map(tab => {
           const isActive = tab.id === activeTab;
@@ -39,8 +39,8 @@ export function Tabs({
               onClick={() => onChange(tab.id)}
               className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer ${
                 isActive
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-700/60'
               }`}
             >
               {tab.icon && <span className="shrink-0">{tab.icon}</span>}
@@ -49,8 +49,8 @@ export function Tabs({
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                     isActive
-                      ? 'bg-teal-50 text-[#0F766E]'
-                      : 'bg-slate-200 text-slate-600'
+                      ? 'bg-teal-50 text-[#0F766E] dark:bg-teal-900/40 dark:text-teal-300'
+                      : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
                   }`}
                 >
                   {tab.count}

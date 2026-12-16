@@ -36,8 +36,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     // outline: neutral slate border
     const variantStyles = {
       primary: 'bg-[#0F766E] hover:bg-[#115E59] text-white shadow-sm',
-      secondary: 'bg-white border border-[#0F766E] text-[#0F766E] hover:bg-[#F0FDFA]',
-      ghost: 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-medium active:bg-slate-200',
+      secondary: 'bg-white border border-[#0F766E] text-[#0F766E] hover:bg-[#F0FDFA] dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700',
+      ghost: 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-medium active:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
       danger: 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm focus:ring-rose-200',
       outline: 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900',
     };

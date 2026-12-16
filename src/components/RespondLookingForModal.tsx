@@ -21,7 +21,7 @@ export const RespondLookingForModal: React.FC<RespondLookingForModalProps> = ({
   request,
 }) => {
   const { currentUser, addLookingForResponse } = useApp();
-  const { showToast } = useToast();
+  const { toast } = useToast();
 
   const [applicantName, setApplicantName] = useState(currentUser?.name || '');
   const [applicantEmail, setApplicantEmail] = useState(currentUser?.contactEmail || currentUser?.email || '');
@@ -56,11 +56,11 @@ export const RespondLookingForModal: React.FC<RespondLookingForModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roleOrPitch.trim()) {
-      showToast('Please provide a short pitch or intro.', 'error');
+      toast.error('Please provide a short pitch or intro.');
       return;
     }
     if (!applicantEmail.trim()) {
-      showToast('Please provide your contact email.', 'error');
+      toast.error('Please provide your contact email.');
       return;
     }
 
@@ -81,13 +81,13 @@ export const RespondLookingForModal: React.FC<RespondLookingForModalProps> = ({
       });
 
       if (res.error) {
-        showToast(res.error, 'error');
+        toast.error(res.error);
       } else {
         setSubmitted(true);
-        showToast(`Your response was sent to ${request.startupName}!`, 'success');
+        toast.success(`Your response was sent to ${request.startupName}!`);
       }
-    } catch (err) {
-      showToast('Failed to submit response. Please try again.', 'error');
+    } catch {
+      toast.error('Failed to submit response. Please try again.');
     } finally {
       setSubmitting(false);
     }

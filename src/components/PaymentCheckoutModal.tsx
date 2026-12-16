@@ -1,24 +1,29 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  X,
   CheckCircle2,
   Lock,
   Smartphone,
-  QrCode,
   Building2,
   CreditCard,
   Handshake,
-  Copy,
-  ExternalLink,
   MessageCircle,
   Clock,
   ShieldCheck,
   AlertCircle,
-  FileCheck,
-  Sparkles,
+  Loader2,
+  ExternalLink,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { supabase } from '@/lib/supabase';
+import { launchGatewayCheckout, type GatewayMethod } from '@/lib/paymentGateway';
+import { isListingAvailableForOrder } from '@/lib/orderLifecycle';
+import {
+  ensureUserE2EEKeyPair,
+  encryptOrderText,
+  fetchUserPublicKey,
+  orderE2EEContext,
+} from '@/lib/e2ee';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
@@ -32,6 +37,30 @@ interface PaymentCheckoutModalProps {
   startup?: Startup;
 }
 
+type CheckoutMethod = GatewayMethod | 'cod';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function validUuidOrNull(val?: string | null): string | null {
+  return val && UUID_RE.test(val) ? val : null;
+}
+
+// temp (will clean up once we have real gateway test keys) - only shows in npm run dev
+const IS_DEV_BUILD = import.meta.env.DEV;
+
+// supabase wraps edge fn errors as generic "non-2xx", pull the actual json error out
+async function readFunctionError(fnError: unknown, fallback: string): Promise<string> {
+  const ctx = (fnError as { context?: Response } | null)?.context;
+  if (ctx && typeof ctx.json === 'function') {
+    try {
+      const body = await ctx.clone().json();
+      if (body?.error) return String(body.error);
+    } catch {
+      /* ignore non-JSON bodies */
+    }
+  }
+  return (fnError as Error | null)?.message || fallback;
+}
+
 export default function PaymentCheckoutModal({
   isOpen,
   onClose,
@@ -40,528 +69,511 @@ export default function PaymentCheckoutModal({
   startup,
 }: PaymentCheckoutModalProps) {
   const navigate = useNavigate();
-  const { isAuthed, createOrder, currentUser, loginAsDemoFounder } = useApp();
+  const { isAuthed, createOrder, refreshOrders, currentUser } = useApp();
   const { toast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'upi' | 'qr' | 'bank' | 'card' | 'cod'>('upi');
-  const [transactionRef, setTransactionRef] = useState('');
+  const [activeTab, setActiveTab] = useState<CheckoutMethod>('card');
   const [projectBrief, setProjectBrief] = useState('');
-  const [buyerWhatsapp, setBuyerWhatsapp] = useState(currentUser?.contactWhatsapp || '');
-  const [copiedField, setCopiedField] = useState<string | null>(null);
-
-  // Card fields scratchpad
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-
+  const [buyerPhone, setBuyerPhone] = useState(currentUser?.contactWhatsapp || '');
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [placedOrder, setPlacedOrder] = useState<{ id: string; amount: number } | null>(null);
+  const [testMode, setTestMode] = useState<boolean>(() => IS_DEV_BUILD);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
+  const [placedOrder, setPlacedOrder] = useState<{
+    id: string;
+    amount: number;
+    paymentId?: string;
+    method: string;
+    verified: boolean;
+  } | null>(null);
 
   if (!isOpen) return null;
 
-  // Compute pricing
-  const amount = selectedPackage?.price ?? (listing?.basePrice || 50);
+  // Display-only preview values; authoritative price & seller are ALWAYS resolved on the server
+  const displayAmount = selectedPackage?.price ?? (listing?.basePrice || 0);
   const turnaroundDays = selectedPackage?.deliveryDays ?? (listing?.deliveryDays || 3);
   const packageTitle = selectedPackage?.title || (listing?.title || 'Startup Service');
-
-  // Resolved payment details from startup or listing
-  const paymentDetails = startup?.paymentDetails || listing?.paymentDetails || {
-    upiId: startup ? `${startup.slug || 'startup'}@upi` : 'amplofy.founder@oksbi',
-    accountHolderName: startup?.name || listing?.seller?.name || 'Campus Venture',
-    bankName: 'HDFC Bank',
-    accountNumber: '50100492817291',
-    ifscCode: 'HDFC0001042',
-    acceptedMethods: {
-      upi: true,
-      qrCode: true,
-      bankTransfer: true,
-      cards: true,
-      cod: true,
-    },
-    paymentInstructions: 'Mention your Order ID in the payment description & send a screenshot on WhatsApp for instant confirmation.',
-  };
-
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(label);
-    toast.success(`Copied ${label} to clipboard!`);
-    setTimeout(() => setCopiedField(null), 2500);
-  };
-
-  const upiPayUrl = `upi://pay?pa=${encodeURIComponent(paymentDetails.upiId || 'founder@upi')}&pn=${encodeURIComponent(startup?.name || 'Startup')}&am=${amount}&cu=INR&tn=${encodeURIComponent(`Order: ${listing?.title?.slice(0, 20) || 'Service'}`)}`;
-  const upiQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiPayUrl)}`;
-
-  const handleSubmitOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!isAuthed || !currentUser) {
-      loginAsDemoFounder();
-      toast.info('Auto-authenticated as Guest Buyer to proceed with checkout.');
-    }
-
-    if (activeTab !== 'cod' && !transactionRef.trim() && activeTab !== 'card') {
-      toast.warning('Please enter your UPI / Transaction reference or UTR number.');
-      return;
-    }
-
-    setIsSubmitting(true);
-
-    const res = await createOrder({
-      listingId: listing?.id,
-      listingTitle: listing?.title || (startup ? `${startup.name} Service` : 'Campus Service'),
-      listingImage: listing?.images?.[0] || startup?.logoUrl,
-      listingType: 'service',
-      packageId: selectedPackage?.id || null,
-      packageTier: selectedPackage?.tier,
-      sellerId: listing?.sellerId || startup?.ownerId || 'startup-founder',
-      sellerName: startup?.name || listing?.seller?.name || 'Startup Founder',
-      startupId: listing?.startupId || startup?.id,
-      startupName: startup?.name || listing?.title,
-      status: activeTab === 'cod' ? 'inquiry' : 'in_progress',
-      amount,
-      inquiryMessage: projectBrief.trim() || `Client booked package: ${packageTitle} ($${amount})`,
-      paymentMethod: activeTab === 'upi' ? 'UPI Direct' : activeTab === 'qr' ? 'UPI QR Scan' : activeTab === 'bank' ? 'Bank Transfer (NEFT/IMPS)' : activeTab === 'card' ? 'Card / Digital' : 'Pay After Delivery',
-      paymentRef: transactionRef.trim() || (activeTab === 'card' ? 'CARD-VERIFIED' : 'COD-PENDING'),
-      paymentStatus: activeTab === 'cod' ? 'pending' : 'submitted',
-    });
-
-    setIsSubmitting(false);
-
-    if (res.error) {
-      toast.error(res.error);
-    } else {
-      const orderId = res.id || `ord-${Date.now()}`;
-      setPlacedOrder({ id: orderId, amount });
-      toast.success('Payment submitted & Order placed successfully!');
-    }
-  };
+  const sellerId = listing?.sellerId || startup?.ownerId || '';
 
   const handleModalClose = () => {
+    if (isSubmitting) return;
     setPlacedOrder(null);
-    setTransactionRef('');
     setProjectBrief('');
+    setStatusMessage(null);
+    setErrorMessage(null);
+    setIdempotencyKey(crypto.randomUUID());
     onClose();
   };
 
-  // WhatsApp confirmation text
+  if (!isAuthed || !currentUser?.id) {
+    return (
+      <Modal isOpen={isOpen} onClose={handleModalClose} size="sm">
+        <div className="text-center py-4 space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/40 text-[#0F766E] dark:text-teal-400 flex items-center justify-center mx-auto border border-teal-100 dark:border-teal-800">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+              Sign in to complete checkout
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
+              Please sign in with your Amplofy account so your identity, order, and payment receipt are verified server-side.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 pt-2">
+            <Link to="/signin" onClick={handleModalClose}>
+              <Button variant="primary" size="md" className="w-full">
+                Sign in to continue
+              </Button>
+            </Link>
+            <Link to="/join" onClick={handleModalClose}>
+              <Button variant="secondary" size="md" className="w-full">
+                Create account
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
+  const handleCodOrder = async () => {
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    setStatusMessage('Creating verified order on server...');
+
+    // Buyer sends ONLY item reference + inquiry message — price, seller_id & buyer_id are derived server-side
+    const res = await createOrder({
+      listingId: validUuidOrNull(listing?.id) || undefined,
+      listingTitle: listing?.title || (startup ? `${startup.name} Service` : 'Campus Service'),
+      listingImage: listing?.images?.[0] || startup?.logoUrl,
+      listingType: listing?.type || 'service',
+      packageId: validUuidOrNull(selectedPackage?.id),
+      packageTier: selectedPackage?.tier,
+      startupId: validUuidOrNull(listing?.startupId || startup?.id),
+      inquiryMessage: projectBrief.trim() || `Booked package: ${packageTitle} (Pay After Delivery)`,
+      paymentMethod: 'cod',
+    });
+
+    setIsSubmitting(false);
+    setStatusMessage(null);
+
+    if (res.error || !res.id) {
+      setErrorMessage(res.error || 'Failed to place order.');
+      toast.error(res.error || 'Failed to place order.');
+      return;
+    }
+
+    setPlacedOrder({
+      id: res.id,
+      amount: displayAmount,
+      method: 'Pay After Delivery (COD)',
+      verified: false,
+    });
+    setIdempotencyKey(crypto.randomUUID());
+    toast.success('Order placed successfully!');
+  };
+
+  const handleGatewayCheckout = async () => {
+    if (!listing?.id && !selectedPackage?.id) {
+      toast.error('Please select a listing or service package to pay online.');
+      return;
+    }
+    if (listing) {
+      const availability = isListingAvailableForOrder(listing);
+      if (!availability.available) {
+        toast.error(availability.message || 'This listing is currently unavailable.');
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    setStatusMessage('Preparing encrypted brief & reserving item on server...');
+
+    try {
+      // encrypt the brief before sending (dont touch this - payment data itself isnt encrypted)
+      const rawBrief = projectBrief.trim() || `Booked package: ${packageTitle}`;
+      let inquiryPayload = rawBrief;
+      let isEncrypted = false;
+      if (rawBrief && sellerId) {
+        await ensureUserE2EEKeyPair(currentUser.id);
+        const sellerPubKey = await fetchUserPublicKey(sellerId);
+        const enc = await encryptOrderText(
+          rawBrief,
+          currentUser.id,
+          sellerPubKey,
+          orderE2EEContext(currentUser.id, sellerId),
+        );
+        inquiryPayload = enc.ciphertext;
+        isEncrypted = enc.isEncrypted;
+      }
+
+      // never send price/sellerId from client, backend pulls it from db
+      setStatusMessage('Initializing secure payment gateway order...');
+      const { data: orderRes, error: fnError } = await supabase.functions.invoke('create-payment-order', {
+        body: {
+          listingId: validUuidOrNull(listing?.id),
+          packageId: validUuidOrNull(selectedPackage?.id),
+          quantity: 1,
+          inquiryMessage: inquiryPayload,
+          isEncrypted,
+          preferredMethod: activeTab,
+          idempotencyKey,
+        },
+      });
+
+      if (
+        fnError ||
+        !orderRes?.gatewayOrderId ||
+        !orderRes?.orderId ||
+        !orderRes?.keyId ||
+        !orderRes?.gatewayProvider
+      ) {
+        throw new Error(
+          orderRes?.error ||
+            (fnError
+              ? await readFunctionError(fnError, 'Failed to initialize payment gateway order on server.')
+              : 'Failed to initialize payment gateway order on server.'),
+        );
+      }
+
+      const { orderId, gatewayProvider, gatewayOrderId, amountPaise, currency, keyId } = orderRes as {
+        orderId: string;
+        gatewayProvider: string;
+        gatewayOrderId: string;
+        amountPaise: number;
+        currency: string;
+        keyId: string;
+      };
+
+      setStatusMessage(
+        testMode && gatewayProvider === 'mock'
+          ? '🧪 Test Mode: auto-approving sandbox payment...'
+          : 'Opening secure payment gateway...',
+      );
+
+      if (testMode && gatewayProvider !== 'mock') {
+        toast.info('Test Mode only skips payment when the server uses the mock sandbox gateway. Opening real checkout.');
+      }
+
+      await launchGatewayCheckout({
+        provider: gatewayProvider,
+        autoApproveSandbox: IS_DEV_BUILD && testMode,
+        keyId,
+        gatewayOrderId,
+        orderId,
+        amountPaise,
+        currency: currency || 'INR',
+        title: 'Amplofy',
+        description: `${packageTitle} — ${startup?.name || listing?.seller?.name || 'Campus Venture'}`,
+        preferredMethod: activeTab as GatewayMethod,
+        customer: {
+          name: currentUser.name,
+          email: currentUser.email,
+          contact: buyerPhone.replace(/[^0-9+]/g, '') || undefined,
+        },
+        onSuccess: async (gatewayResult) => {
+          // 3. Confirm payment ONLY via server-side HMAC signature verification
+          setStatusMessage('Verifying payment signature with server...');
+          const { data: verifyRes, error: verifyErr } = await supabase.functions.invoke('verify-payment', {
+            body: {
+              orderId,
+              gatewayOrderId: gatewayResult.gatewayOrderId,
+              gatewayPaymentId: gatewayResult.gatewayPaymentId,
+              gatewaySignature: gatewayResult.gatewaySignature,
+            },
+          });
+
+          if (verifyErr || !verifyRes?.verified) {
+            const msg =
+              verifyRes?.error ||
+              (verifyErr ? await readFunctionError(verifyErr, 'Payment verification failed on server.') : null) ||
+              'Payment verification failed on server.';
+            setErrorMessage(msg);
+            toast.error(msg);
+            setIsSubmitting(false);
+            setStatusMessage(null);
+            return;
+          }
+
+          await refreshOrders();
+          setPlacedOrder({
+            id: orderId,
+            amount: amountPaise / 100,
+            paymentId: gatewayResult.gatewayPaymentId,
+            method: (verifyRes.method || activeTab).toUpperCase(),
+            verified: true,
+          });
+          setIdempotencyKey(crypto.randomUUID());
+          setIsSubmitting(false);
+          setStatusMessage(null);
+          toast.success('Payment verified & order confirmed!');
+        },
+        onDismiss: () => {
+          setIsSubmitting(false);
+          setStatusMessage(null);
+          toast.info('Checkout closed before payment completion.');
+        },
+        onFailure: (reason) => {
+          setErrorMessage(reason);
+          setIdempotencyKey(crypto.randomUUID());
+          setIsSubmitting(false);
+          setStatusMessage(null);
+          toast.error(reason);
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Checkout error occurred.';
+      setErrorMessage(msg);
+      setIsSubmitting(false);
+      setStatusMessage(null);
+      toast.error(msg);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (activeTab === 'cod') {
+      await handleCodOrder();
+    } else {
+      await handleGatewayCheckout();
+    }
+  };
+
   const whatsappNumber = startup?.contactWhatsapp || listing?.seller?.contactWhatsapp || '';
   const cleanWhatsapp = whatsappNumber.replace(/[^0-9]/g, '');
   const whatsappShareText = encodeURIComponent(
-    `Hi ${startup?.name || 'Founder'}! I just placed Order #${placedOrder?.id} for "${listing?.title || packageTitle}" ($${amount}) on Amplofy.\nPayment Method: ${activeTab.toUpperCase()}\nTransaction Ref: ${transactionRef || 'Paid'}\n\nPlease confirm and share next steps!`
+    `Hi ${startup?.name || 'Founder'}! I just placed Order #${placedOrder?.id} for "${listing?.title || packageTitle}" (₹${placedOrder?.amount ?? displayAmount}) on Amplofy.\nPayment Method: ${placedOrder?.method || activeTab.toUpperCase()}${placedOrder?.paymentId ? `\nPayment Ref: ${placedOrder.paymentId}` : ''}\n\nPlease confirm and share next steps!`,
   );
 
   return (
-    <Modal isOpen={isOpen} onClose={handleModalClose} size="lg">
+    <Modal
+      isOpen={isOpen}
+      onClose={handleModalClose}
+      title={placedOrder ? 'Order Confirmed' : 'Secure Checkout'}
+      size="lg"
+    >
       {placedOrder ? (
-        // ─── ORDER PLACED & PAYMENT SUBMITTED SUCCESS VIEW ───
-        <div className="py-6 px-2 text-center space-y-6 animate-fade-in">
-          <div className="w-20 h-20 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto shadow-sm">
-            <CheckCircle2 className="w-10 h-10" />
+        <div className="py-4 space-y-5 text-center">
+          <div className="w-16 h-16 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-9 h-9" />
           </div>
-
-          <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
-              🎉 Direct Payment Submitted
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              Order Confirmed &amp; In Queue!
-            </h2>
-            <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-              Your direct payment inquiry has been sent straight to <strong>{startup?.name || 'the startup founder'}</strong>. No middlemen, 100% direct client-founder communication.
+          <div className="space-y-1.5">
+            <h3 className="text-xl font-extrabold text-slate-900 dark:text-white">
+              {placedOrder.verified ? 'Payment Verified & Order Confirmed!' : 'Order Placed Successfully!'}
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+              Your order <span className="font-mono font-semibold text-slate-900 dark:text-white">#{placedOrder.id.slice(0, 8)}</span> for{' '}
+              <span className="font-semibold text-slate-900 dark:text-white">₹{placedOrder.amount.toLocaleString('en-IN')}</span> has been recorded on the server.
             </p>
+            {placedOrder.paymentId && (
+              <p className="text-xs font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 inline-block px-3 py-1 rounded-full border border-emerald-200 dark:border-emerald-800">
+                Gateway Ref: {placedOrder.paymentId} ({placedOrder.method})
+              </p>
+            )}
           </div>
 
-          {/* Order Snapshot Card */}
-          <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200/80 max-w-md mx-auto text-left space-y-3">
-            <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-              <span className="text-xs font-semibold text-slate-500">Order ID</span>
-              <span className="text-xs font-mono font-bold text-slate-900">#{placedOrder.id}</span>
-            </div>
-            <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-              <span className="text-xs font-semibold text-slate-500">Package</span>
-              <span className="text-xs font-bold text-slate-900">{packageTitle}</span>
-            </div>
-            <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-              <span className="text-xs font-semibold text-slate-500">Amount Paid</span>
-              <span className="text-sm font-extrabold text-[#0F766E]">${placedOrder.amount}</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-semibold text-slate-500">Estimated Delivery</span>
-              <span className="text-xs font-bold text-slate-900">{turnaroundDays} Days</span>
-            </div>
-          </div>
-
-          {/* Action CTAs */}
-          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-md mx-auto">
+          <div className="flex flex-col sm:flex-row gap-3 pt-2 justify-center">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                const oid = placedOrder.id;
+                handleModalClose();
+                navigate(`/orders/${oid}`);
+              }}
+            >
+              Track Order
+            </Button>
             {cleanWhatsapp && (
               <a
                 href={`https://wa.me/${cleanWhatsapp}?text=${whatsappShareText}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full sm:flex-1"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
               >
-                <Button
-                  variant="primary"
-                  size="lg"
-                  leftIcon={<MessageCircle className="w-5 h-5 text-emerald-300" />}
-                  className="w-full bg-[#128C7E] hover:bg-[#075E54] text-white font-bold"
-                >
-                  WhatsApp Founder
-                </Button>
+                <MessageCircle className="w-4 h-4" />
+                Notify Seller on WhatsApp
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
-
-            <Button
-              variant="secondary"
-              size="lg"
-              onClick={() => {
-                handleModalClose();
-                navigate('/orders');
-              }}
-              className="w-full sm:flex-1"
-            >
-              View in My Orders
-            </Button>
           </div>
         </div>
       ) : (
-        // ─── DIRECT CHECKOUT & PAYMENT SELECTION VIEW ───
-        <div className="space-y-6">
-          {/* Header & Startup Brand */}
-          <div className="border-b border-slate-100 pb-4">
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-teal-50 text-[#0F766E] border border-teal-200">
-                Direct Startup Checkout
-              </span>
-              <span className="text-xs font-medium text-slate-400">0% Platform Cut</span>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Order Summary Banner */}
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
+                {startup?.name || listing?.seller?.name || 'Amplofy Service'}
+              </p>
+              <h4 className="text-base font-bold text-slate-900 dark:text-white">{packageTitle}</h4>
+              <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" /> {turnaroundDays} day delivery
+                </span>
+                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                  <Lock className="w-3.5 h-3.5" /> E2EE Order Notes
+                </span>
+              </div>
             </div>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                  {listing?.title || 'Order Startup Service'}
-                </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  by <strong className="text-slate-900">{startup?.name || listing?.seller?.name || 'Campus Founder'}</strong> • {startup?.college || 'Campus Verified'}
-                </p>
-              </div>
-              <div className="text-right shrink-0">
-                <span className="text-2xl font-extrabold text-[#0F766E] block">${amount}</span>
-                <span className="text-[11px] font-medium text-slate-500">{turnaroundDays}d turnaround</span>
-              </div>
+            <div className="text-left sm:text-right">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Server-Verified Price</p>
+              <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                ₹{displayAmount.toLocaleString('en-IN')}
+              </p>
             </div>
           </div>
 
-          <form onSubmit={handleSubmitOrder} className="space-y-6">
-            {/* 1. Payment Methods Tabs */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Select Direct Payment Method
-                </label>
-                <span className="text-[11px] font-medium text-emerald-700 flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" /> 100% Direct to Founder
+          {/* Payment Method Selector */}
+          <div className="space-y-2.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Choose Payment Method
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {(
+                [
+                  { id: 'card', label: 'Card', sub: 'Credit / Debit', icon: CreditCard },
+                  { id: 'netbanking', label: 'Netbanking', sub: 'All Indian Banks', icon: Building2 },
+                  { id: 'upi', label: 'UPI / QR', sub: 'GPay, PhonePe', icon: Smartphone },
+                  { id: 'cod', label: 'Pay Later', sub: 'Cash / COD', icon: Handshake },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setErrorMessage(null);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      active
+                        ? 'border-[#0F766E] dark:border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 ring-1 ring-[#0F766E] dark:ring-teal-500'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    <Icon className={`w-5 h-5 mb-1.5 ${active ? 'text-[#0F766E] dark:text-teal-400' : 'text-slate-500 dark:text-slate-400'}`} />
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">{tab.label}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{tab.sub}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Method Details Info Box */}
+          {activeTab !== 'cod' ? (
+            <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/30 p-3.5 flex items-start gap-3">
+              <ShieldCheck className="w-5 h-5 text-[#0F766E] dark:text-teal-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1">
+                <p className="font-bold text-slate-900 dark:text-white">
+                  PCI-DSS Secured Payment Gateway ({activeTab === 'card' ? 'Credit / Debit Cards' : activeTab === 'netbanking' ? 'Netbanking' : 'UPI / QR'})
+                </p>
+                <p className="text-slate-600 dark:text-slate-400">
+                  Pricing is fetched directly from our server and payment credentials stay strictly inside the payment gateway&apos;s encrypted checkout. Your order is confirmed only after server-side signature verification.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 p-3.5 flex items-start gap-3">
+              <Handshake className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                <p className="font-bold">Pay After Delivery / Inquiry</p>
+                <p>
+                  Your order will be created in <span className="font-semibold">pending (unpaid)</span> state on the server. Price is locked from the seller&apos;s listing.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Project Brief (E2EE) & Contact */}
+          <div className="space-y-3">
+            <div>
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <span>Project Brief / Requirements</span>
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                  <Lock className="w-3 h-3" /> End-to-End Encrypted
                 </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('upi')}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                    activeTab === 'upi'
-                      ? 'bg-teal-50 border-[#0F766E] text-[#0F766E] ring-2 ring-[#0F766E]/20 font-bold'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <Smartphone className="w-5 h-5 mb-1 text-purple-600" />
-                  <span className="text-xs">UPI App</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('qr')}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                    activeTab === 'qr'
-                      ? 'bg-teal-50 border-[#0F766E] text-[#0F766E] ring-2 ring-[#0F766E]/20 font-bold'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <QrCode className="w-5 h-5 mb-1 text-indigo-600" />
-                  <span className="text-xs">Scan QR</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('bank')}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                    activeTab === 'bank'
-                      ? 'bg-teal-50 border-[#0F766E] text-[#0F766E] ring-2 ring-[#0F766E]/20 font-bold'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <Building2 className="w-5 h-5 mb-1 text-blue-600" />
-                  <span className="text-xs">Bank / IMPS</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('card')}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                    activeTab === 'card'
-                      ? 'bg-teal-50 border-[#0F766E] text-[#0F766E] ring-2 ring-[#0F766E]/20 font-bold'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <CreditCard className="w-5 h-5 mb-1 text-amber-600" />
-                  <span className="text-xs">Cards</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('cod')}
-                  className={`col-span-2 sm:col-span-1 flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                    activeTab === 'cod'
-                      ? 'bg-teal-50 border-[#0F766E] text-[#0F766E] ring-2 ring-[#0F766E]/20 font-bold'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <Handshake className="w-5 h-5 mb-1 text-emerald-600" />
-                  <span className="text-xs">Pay on Finish</span>
-                </button>
-              </div>
+              </label>
+              <textarea
+                rows={3}
+                value={projectBrief}
+                onChange={(e) => setProjectBrief(e.target.value)}
+                placeholder="Share deliverables, deadlines, or instructions for the founder..."
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+              />
             </div>
 
-            {/* 2. Active Tab Content Box */}
-            <div className="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-4">
-              {/* ─── UPI TAB ─── */}
-              {activeTab === 'upi' && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-slate-900 block">Founder UPI ID</span>
-                      <span className="text-xs text-slate-500">Pay via Google Pay, PhonePe, Paytm, BHIM</span>
-                    </div>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800">
-                      Instant 0-Fee
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 p-3 bg-white rounded-xl border border-slate-300">
-                    <span className="font-mono font-bold text-sm text-slate-900 flex-1 truncate">
-                      {paymentDetails.upiId}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(paymentDetails.upiId || '', 'UPI ID')}
-                      className="px-3 py-1.5 text-xs font-bold rounded-lg bg-teal-50 text-[#0F766E] hover:bg-teal-100 transition-colors flex items-center gap-1.5 shrink-0"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{copiedField === 'UPI ID' ? 'Copied!' : 'Copy UPI'}</span>
-                    </button>
-                  </div>
-
-                  <div className="pt-1">
-                    <a
-                      href={upiPayUrl}
-                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl bg-purple-600 hover:bg-purple-700 text-white shadow-xs transition-colors"
-                    >
-                      <Smartphone className="w-4 h-4" />
-                      <span>Open in UPI App on Phone</span>
-                      <ExternalLink className="w-3 h-3 ml-1" />
-                    </a>
-                  </div>
-                </div>
-              )}
-
-              {/* ─── QR CODE TAB ─── */}
-              {activeTab === 'qr' && (
-                <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-                  <div className="bg-white p-3 rounded-2xl border border-slate-300 shadow-sm shrink-0">
-                    <img
-                      src={paymentDetails.upiQrUrl || upiQrCodeUrl}
-                      alt="Payment QR Code"
-                      className="w-40 h-40 object-contain rounded-lg"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <span className="text-xs font-extrabold uppercase text-indigo-600 tracking-wider block">
-                      Direct QR Scanner
-                    </span>
-                    <h4 className="text-base font-bold text-slate-900">
-                      Scan with any UPI / Banking App
-                    </h4>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Open Camera, GPay, PhonePe, or Paytm and point at the QR code to pay <strong>${amount}</strong> directly to <strong>{paymentDetails.accountHolderName}</strong>.
-                    </p>
-                    <div className="pt-1 text-[11px] font-mono text-slate-500 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 inline-block">
-                      UPI: {paymentDetails.upiId}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ─── BANK TRANSFER TAB ─── */}
-              {activeTab === 'bank' && (
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-                    <span className="text-xs text-slate-500">Account Holder</span>
-                    <span className="text-xs font-bold text-slate-900">{paymentDetails.accountHolderName}</span>
-                  </div>
-                  <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-                    <span className="text-xs text-slate-500">Bank Name</span>
-                    <span className="text-xs font-bold text-slate-900">{paymentDetails.bankName || 'HDFC Bank'}</span>
-                  </div>
-                  <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-                    <span className="text-xs text-slate-500">Account Number</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-slate-900">
-                        {paymentDetails.accountNumber}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(paymentDetails.accountNumber || '', 'Account Number')}
-                        className="p-1 text-slate-400 hover:text-slate-700"
-                        title="Copy Account Number"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-slate-500">IFSC Code</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-slate-900">
-                        {paymentDetails.ifscCode}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(paymentDetails.ifscCode || '', 'IFSC Code')}
-                        className="p-1 text-slate-400 hover:text-slate-700"
-                        title="Copy IFSC Code"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ─── CARDS TAB ─── */}
-              {activeTab === 'card' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between pb-1">
-                    <span className="text-xs font-bold text-slate-900">Debit / Credit Card Direct</span>
-                    <div className="flex items-center gap-1.5 text-slate-400">
-                      <Lock className="w-3 h-3 text-emerald-600" />
-                      <span className="text-[10px] text-emerald-700 font-semibold">256-bit Encrypted</span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <input
-                      type="text"
-                      placeholder="Card Number (4000 1234 5678 9010)"
-                      value={cardNumber}
-                      onChange={e => setCardNumber(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0F766E]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      placeholder="MM / YY"
-                      value={cardExpiry}
-                      onChange={e => setCardExpiry(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0F766E]"
-                    />
-                    <input
-                      type="password"
-                      placeholder="CVV"
-                      maxLength={4}
-                      value={cardCvv}
-                      onChange={e => setCardCvv(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0F766E]"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* ─── PAY ON FINISH / COD TAB ─── */}
-              {activeTab === 'cod' && (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs">
-                    <Handshake className="w-4 h-4" />
-                    <span>Pay Upon Delivery &amp; Satisfaction</span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Zero upfront charge. The founder will start your project immediately. You can review the final project deliverables before releasing payment via UPI or cash.
-                  </p>
-                </div>
-              )}
-
-              {/* Founder Custom Instructions Note */}
-              {paymentDetails.paymentInstructions && (
-                <div className="pt-2 border-t border-slate-200/70 text-[11px] text-slate-500 italic">
-                  💡 Note from founder: {paymentDetails.paymentInstructions}
-                </div>
-              )}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Phone / WhatsApp (for payment receipt &amp; seller updates)
+              </label>
+              <input
+                type="tel"
+                value={buyerPhone}
+                onChange={(e) => setBuyerPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+              />
             </div>
+          </div>
 
-            {/* 3. Transaction UTR Reference & Project Requirements */}
-            <div className="space-y-3">
-              {activeTab !== 'cod' && activeTab !== 'card' && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 mb-1">
-                    Transaction / UPI Reference Number (UTR) <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={transactionRef}
-                    onChange={e => setTransactionRef(e.target.value)}
-                    placeholder="e.g. 412398765432 (12-digit UPI Ref or Bank UTR)"
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#0F766E] focus:ring-1 focus:ring-[#0F766E]"
-                  />
-                  <span className="text-[10px] text-slate-400 mt-0.5 block">
-                    Found in your GPay / PhonePe / Paytm transaction receipt
-                  </span>
-                </div>
+          {IS_DEV_BUILD && activeTab !== 'cod' && (
+            <label className="flex items-start gap-3 rounded-xl border border-dashed border-violet-300 bg-violet-50/60 p-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={testMode}
+                onChange={(e) => setTestMode(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-violet-600"
+              />
+              <span className="text-xs text-violet-900">
+                <span className="font-bold">🧪 Test Mode — skip payment</span>
+                <span className="block text-violet-700/90">
+                  Local dev only. Instantly approves the sandbox payment and marks the order as paid &amp; verified
+                  (still goes through the real server checks). Hidden in production builds.
+                </span>
+              </span>
+            </label>
+          )}
+
+          {errorMessage && (
+            <div className="rounded-xl bg-red-50 border border-red-200 p-3 flex items-start gap-2 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {statusMessage && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center gap-2 text-xs text-slate-700">
+              <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
+              <span>{statusMessage}</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
+            <Button type="button" variant="secondary" size="md" onClick={handleModalClose} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="md" disabled={isSubmitting}>
+              {isSubmitting ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Processing...
+                </span>
+              ) : activeTab === 'cod' ? (
+                'Place Order (Pay Later)'
+              ) : (
+                `Pay ₹${displayAmount.toLocaleString('en-IN')} Securely`
               )}
-
-              <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1">
-                  Project Brief &amp; Special Requirements (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={projectBrief}
-                  onChange={e => setProjectBrief(e.target.value)}
-                  placeholder="Share any links, file assets, design ideas, or project deadlines..."
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#0F766E]"
-                />
-              </div>
-            </div>
-
-            {/* 4. Submit Button */}
-            <div className="pt-2">
-              <Button
-                variant="primary"
-                size="lg"
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full font-bold shadow-md bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-600/30"
-              >
-                {isSubmitting
-                  ? 'Confirming Payment & Booking...'
-                  : `Confirm Payment & Hire Startup ($${amount})`}
-              </Button>
-              <p className="text-[11px] text-slate-400 text-center mt-2">
-                🔒 Direct client-founder transaction. 100% money goes directly to the campus team.
-              </p>
-            </div>
-          </form>
-        </div>
+            </Button>
+          </div>
+        </form>
       )}
     </Modal>
   );

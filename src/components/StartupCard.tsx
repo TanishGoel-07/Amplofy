@@ -16,7 +16,7 @@ export default function StartupCard({ startup, className = '' }: StartupCardProp
 
   return (
     <div
-      className={`bg-white rounded-xl border border-slate-200 p-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-md hover:border-slate-300 flex flex-col justify-between ${className}`}
+      className={`bg-white dark:bg-[#0E1420] rounded-2xl border border-slate-200 dark:border-slate-800/80 p-5 transition-all duration-200 hover:-translate-y-1 hover:shadow-xl hover:border-teal-500/40 dark:hover:border-teal-500/40 flex flex-col justify-between ${className}`}
     >
       <div>
         {/* Top: Logo & Category */}
@@ -36,37 +36,39 @@ export default function StartupCard({ startup, className = '' }: StartupCardProp
         {/* Title + Verified */}
         <Link to={profileUrl} className="block group">
           <div className="flex items-center gap-1.5 mb-1">
-            <h4 className="font-bold text-base text-slate-900 group-hover:text-[#0F766E] transition-colors tracking-tight leading-snug">
+            <h4 className="font-extrabold text-base text-slate-900 dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-teal-400 transition-colors tracking-tight leading-snug">
               {startup.name}
             </h4>
             {startup.isVerified && (
-              <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" title="Verified Campus Startup" />
+              <span title="Verified Campus Startup">
+                <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-teal-400 shrink-0" />
+              </span>
             )}
           </div>
         </Link>
 
         {/* College */}
-        <p className="text-xs text-slate-400 font-medium mb-2">
+        <p className="text-xs text-slate-400 dark:text-slate-500 font-medium mb-2">
           Founded at {startup.college}
         </p>
 
         {/* Tagline */}
-        <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed mb-4">
+        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed mb-4">
           {startup.tagline}
         </p>
       </div>
 
       {/* Footer: Rating & Link */}
-      <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+      <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
           <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
           <span>{ratingVal.toFixed(1)}</span>
-          <span className="text-[11px] text-slate-400 font-normal">({reviewCount})</span>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500 font-normal">({reviewCount})</span>
         </div>
 
         <Link
           to={profileUrl}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:text-[#115E59] group transition-colors"
+          className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] dark:text-teal-400 hover:text-[#115E59] group transition-colors"
         >
           <span>View profile</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />

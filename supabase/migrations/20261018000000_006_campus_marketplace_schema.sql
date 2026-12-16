@@ -321,11 +321,16 @@ CREATE TABLE IF NOT EXISTS reviews (
   order_id uuid REFERENCES orders(id) ON DELETE SET NULL,
   listing_id uuid REFERENCES listings(id) ON DELETE SET NULL,
   reviewer_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  reviewee_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  reviewee_id uuid REFERENCES profiles(id) ON DELETE CASCADE,
   rating integer NOT NULL CHECK (rating >= 1 AND rating <= 5),
   comment text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Ensure columns exist if reviews was already created by 002_create_social_messaging_schema.sql
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS order_id uuid REFERENCES orders(id) ON DELETE SET NULL;
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS listing_id uuid REFERENCES listings(id) ON DELETE SET NULL;
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS reviewee_id uuid REFERENCES profiles(id) ON DELETE CASCADE;
 
 CREATE INDEX IF NOT EXISTS idx_reviews_listing ON reviews(listing_id);
 CREATE INDEX IF NOT EXISTS idx_reviews_reviewee ON reviews(reviewee_id);

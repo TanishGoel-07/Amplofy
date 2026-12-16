@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
@@ -37,6 +38,20 @@ export default {
           900: '#134E4A',
           950: '#042F2E',
         },
+        gold: {
+          DEFAULT: '#D4AF37',
+          50: '#FDFBF0',
+          100: '#FAF5D6',
+          200: '#F5E9A6',
+          300: '#F0DC75',
+          400: '#E8CF48',
+          500: '#D4AF37',
+          600: '#BA9425',
+          700: '#947217',
+          800: '#735613',
+          900: '#543E11',
+          950: '#332407',
+        },
         accent: {
           DEFAULT: '#F59E0B',
           50: '#FFFBEB',
@@ -49,6 +64,14 @@ export default {
           700: '#B45309',
           800: '#92400E',
           900: '#78350F',
+        },
+        dark: {
+          bg: '#070B12',
+          surface: '#0E1420',
+          card: '#131B2A',
+          cardHover: '#182337',
+          border: '#1E2C42',
+          muted: '#64748B',
         },
         success: {
           50: '#F0FDF4',
@@ -88,6 +111,8 @@ export default {
         soft: '0 2px 8px -2px rgba(15, 118, 110, 0.08), 0 4px 16px -4px rgba(15, 118, 110, 0.06)',
         card: '0 4px 24px -8px rgba(15, 118, 110, 0.12), 0 2px 8px -4px rgba(0, 0, 0, 0.04)',
         float: '0 12px 40px -12px rgba(15, 118, 110, 0.25)',
+        gold: '0 4px 20px -2px rgba(212, 175, 55, 0.35)',
+        glow: '0 0 25px -5px rgba(20, 184, 166, 0.4)',
       },
       borderRadius: {
         '2xl': '1.25rem',
@@ -110,11 +135,21 @@ export default {
         shimmer: {
           '100%': { transform: 'translateX(100%)' },
         },
+        float: {
+          '0%, 100%': { transform: 'translateY(0px)' },
+          '50%': { transform: 'translateY(-8px)' },
+        },
+        pulseGlow: {
+          '0%, 100%': { opacity: '0.6', transform: 'scale(1)' },
+          '50%': { opacity: '1', transform: 'scale(1.05)' },
+        },
       },
       animation: {
         'fade-in': 'fade-in 0.4s ease-out',
         'scale-in': 'scale-in 0.3s ease-out',
         'slide-up': 'slide-up 0.5s ease-out',
+        float: 'float 4s ease-in-out infinite',
+        'pulse-glow': 'pulseGlow 3s ease-in-out infinite',
       },
     },
   },

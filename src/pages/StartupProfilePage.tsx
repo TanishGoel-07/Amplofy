@@ -760,7 +760,7 @@ export default function StartupProfilePage() {
                         "{r.comment}"
                       </p>
                       <div className="text-[11px] text-slate-400">
-                        {new Date(r.createdAt).toLocaleDateString('en-US', {
+                        {new Date(r.createdAt || Date.now()).toLocaleDateString('en-US', {
                           month: 'short',
                           day: 'numeric',
                           year: 'numeric',

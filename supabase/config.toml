@@ -1,0 +1,19 @@
+# Supabase Edge Functions configuration (Gateway-Agnostic)
+[functions.create-payment-order]
+verify_jwt = true
+
+[functions.verify-payment]
+verify_jwt = true
+
+[functions.delay-order]
+verify_jwt = true
+
+[functions.cancel-order]
+verify_jwt = true
+
+[functions.open-dispute]
+verify_jwt = true
+
+# Payment gateway webhooks authenticate via provider HMAC signature, not Supabase user JWT
+[functions.payment-webhook]
+verify_jwt = false

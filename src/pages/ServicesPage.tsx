@@ -145,9 +145,9 @@ export default function ServicesPage() {
 
     // Rating
     if (ratingFilter === '4') {
-      result = result.filter(s => s.rating >= 4.0);
+      result = result.filter(s => (s.rating || 0) >= 4.0);
     } else if (ratingFilter === '4.5') {
-      result = result.filter(s => s.rating >= 4.5);
+      result = result.filter(s => (s.rating || 0) >= 4.5);
     }
 
     // Seller type
@@ -166,7 +166,7 @@ export default function ServicesPage() {
         result.sort((a, b) => b.basePrice - a.basePrice);
         break;
       case 'rating':
-        result.sort((a, b) => b.rating - a.rating);
+        result.sort((a, b) => (b.rating || 0) - (a.rating || 0));
         break;
       case 'recommended':
       default:
@@ -246,7 +246,7 @@ export default function ServicesPage() {
       </div>
 
       {/* Search Bar for Live Service Filtering */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-xs flex flex-col sm:flex-row items-center gap-3">
+      <div className="bg-white dark:bg-[#0E1420] rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-xs flex flex-col sm:flex-row items-center gap-3">
         <div className="relative flex-1 w-full">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -257,13 +257,13 @@ export default function ServicesPage() {
               setCurrentPage(1);
             }}
             placeholder="Search by keyword, startup name, skill, or service (e.g. Web Dev, UI/UX, Tutoring)..."
-            className="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20 transition-all text-slate-900 placeholder:text-slate-400"
+            className="w-full pl-10 pr-9 py-2 bg-slate-50 dark:bg-[#070B12] border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:bg-white dark:focus:bg-[#070B12] focus:outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20 transition-all text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -273,7 +273,7 @@ export default function ServicesPage() {
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            className="px-3 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl shrink-0 transition-colors cursor-pointer"
+            className="px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 rounded-xl shrink-0 transition-colors cursor-pointer"
           >
             Clear Search
           </button>
@@ -283,9 +283,9 @@ export default function ServicesPage() {
       {/* 2. MAIN BROWSE LAYOUT */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
         {/* Left Filter Sidebar (Desktop) */}
-        <aside className="hidden lg:block bg-white rounded-xl border border-slate-200 p-5 space-y-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h3 className="font-bold text-sm text-slate-900 uppercase tracking-wider">
+        <aside className="hidden lg:block bg-white dark:bg-[#0E1420] rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-6 shadow-2xs">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white uppercase tracking-wider">
               Filter Services
             </h3>
             <button

@@ -7,8 +7,10 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 export function Card({ children, hoverLift = false, className = '', ...props }: CardProps) {
   return (
     <div
-      className={`bg-white rounded-xl border border-slate-200 p-4 transition-all duration-200 ${
-        hoverLift ? 'hover:-translate-y-1 hover:shadow-md hover:border-slate-300' : ''
+      className={`bg-white dark:bg-[#0E1420] rounded-2xl border border-slate-200 dark:border-slate-800/80 p-4 transition-all duration-200 text-slate-900 dark:text-slate-100 ${
+        hoverLift
+          ? 'hover:-translate-y-1 hover:shadow-lg hover:border-teal-500/40 dark:hover:border-teal-500/40'
+          : ''
       } ${className}`}
       {...props}
     >
@@ -36,7 +38,7 @@ export function CardImage({
   }[aspectRatio];
 
   return (
-    <div className={`w-full overflow-hidden rounded-lg bg-slate-100 ${aspectClass} ${containerClassName}`}>
+    <div className={`w-full overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800 ${aspectClass} ${containerClassName}`}>
       <img
         alt={alt || 'Card image'}
         className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${className}`}
@@ -57,7 +59,7 @@ export function CardHeader({ children, className = '', ...props }: React.HTMLAtt
 
 export function CardTitle({ children, className = '', ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h3 className={`font-semibold text-slate-900 leading-tight ${className}`} {...props}>
+    <h3 className={`font-bold text-slate-900 dark:text-white leading-tight ${className}`} {...props}>
       {children}
     </h3>
   );
@@ -65,7 +67,7 @@ export function CardTitle({ children, className = '', ...props }: React.HTMLAttr
 
 export function CardDescription({ children, className = '', ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p className={`text-xs text-slate-500 line-clamp-2 mt-1 ${className}`} {...props}>
+    <p className={`text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 leading-relaxed ${className}`} {...props}>
       {children}
     </p>
   );
@@ -81,7 +83,7 @@ export function CardContent({ children, className = '', ...props }: React.HTMLAt
 
 export function CardFooter({ children, className = '', ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={`mt-3 pt-3 border-t border-slate-100 flex items-center justify-between ${className}`} {...props}>
+    <div className={`mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between ${className}`} {...props}>
       {children}
     </div>
   );

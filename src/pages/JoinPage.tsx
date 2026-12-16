@@ -26,6 +26,8 @@ import {
 import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/Button';
 import { VerificationBadge } from '@/components/ui/Badge';
+import AmplofyLogo from '@/components/AmplofyLogo';
+import { useAI } from '@/context/AIContext';
 import type { AccountType } from '@/data/types';
 
 const CAMPUSES = [
@@ -84,6 +86,7 @@ const STARTUP_CATEGORIES = [
 
 export default function JoinPage() {
   const { registerCampusUser } = useApp();
+  const { openWithPrompt } = useAI();
   const navigate = useNavigate();
 
   // Onboarding Step: 1 | 2 | 3 | 4 (success)
@@ -210,31 +213,38 @@ export default function JoinPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6">
-      <div className="max-w-2xl mx-auto space-y-8">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#070B12] py-10 px-4 sm:px-6 transition-colors">
+      <div className="max-w-2xl mx-auto space-y-6">
         {/* Top Header */}
         <div className="text-center space-y-2">
-          <Link to="/" className="inline-flex items-center gap-2 mb-2 group">
-            <div className="w-10 h-10 rounded-xl bg-[#0F766E] flex items-center justify-center text-white font-extrabold shadow-sm group-hover:scale-105 transition-transform">
-              A
-            </div>
-            <span className="font-extrabold text-xl text-slate-900 tracking-tight">AMPLOFY</span>
+          <Link to="/" className="inline-block mb-2 hover:opacity-95 transition-opacity">
+            <AmplofyLogo size="lg" />
           </Link>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
             Join the Campus Marketplace
           </h1>
-          <p className="text-sm text-slate-500">
-            Buy, sell, hire talent, and trade goods across verified universities.
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+            Buy, sell, hire talent, and trade goods across verified universities with 0% platform fee.
           </p>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => openWithPrompt('How do I create an account and sign up?')}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-[#0F766E] dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors cursor-pointer"
+            >
+              <Sparkles size={12} className="text-amber-500" />
+              <span>Need help signing up? Ask AI Copilot</span>
+            </button>
+          </div>
         </div>
 
         {/* 3-Step Progress Bar (only visible during steps 1-3) */}
         {currentStep <= 3 && (
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span className={currentStep >= 1 ? 'text-[#0F766E]' : ''}>1. Choose Role</span>
-              <span className={currentStep >= 2 ? 'text-[#0F766E]' : ''}>2. Basic Details</span>
-              <span className={currentStep >= 3 ? 'text-[#0F766E]' : ''}>3. Campus Verification</span>
+          <div className="bg-white dark:bg-[#0E1420] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <span className={currentStep >= 1 ? 'text-[#0F766E] dark:text-teal-400 font-bold' : ''}>1. Choose Role</span>
+              <span className={currentStep >= 2 ? 'text-[#0F766E] dark:text-teal-400 font-bold' : ''}>2. Basic Details</span>
+              <span className={currentStep >= 3 ? 'text-[#0F766E] dark:text-teal-400 font-bold' : ''}>3. Campus Verification</span>
             </div>
 
             {/* Bar track */}
