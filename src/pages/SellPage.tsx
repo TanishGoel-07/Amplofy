@@ -61,14 +61,17 @@ const SERVICE_CATEGORIES = [
 export default function SellPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { currentUser, isAuthed, startups, addListing, loginAsDemoFounder } = useApp();
+  const { currentUser, isAuthed, authLoading, startups, addListing, loginAsDemoFounder } = useApp();
   const { mode, setMode } = useUserMode();
 
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
 
+  // only show startups this user actually owns (db trigger rejects attaching someone elses startup)
+  const myStartups = startups.filter(s => s.ownerId === currentUser?.id);
+
   // STEP 1: VENTURE & TITLE
-  const [selectedStartupId, setSelectedStartupId] = useState<string>(() => startups[0]?.id || '');
+  const [selectedStartupId, setSelectedStartupId] = useState<string>('');
   const [customStartupName, setCustomStartupName] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Development');
@@ -166,6 +169,18 @@ export default function SellPage() {
           >
             Browse Services Instead
           </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // Auth Loading Guard
+  if (authLoading) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3 text-slate-500 text-sm">
+          <div className="w-8 h-8 rounded-full border-2 border-[#0F766E] border-t-transparent animate-spin" />
+          <span>Loading your session...</span>
         </div>
       </div>
     );
@@ -356,14 +371,16 @@ export default function SellPage() {
     setError(null);
 
     try {
-      const activeStartup = startups.find(s => s.id === selectedStartupId);
+      const activeStartup = myStartups.find(s => s.id === selectedStartupId);
       const startupName = activeStartup ? activeStartup.name : customStartupName.trim() || `${currentUser.name}'s Studio`;
 
-      // Build packages array
+      // Build packages array matching ServicePackage / service_packages schema
       const packagesList: ServicePackage[] = [
         {
           id: 'pkg-basic',
-          name: basicPackage.title,
+          listingId: '',
+          tier: 'basic',
+          title: basicPackage.title,
           price: Number(basicPackage.price),
           deliveryDays: Number(basicPackage.deliveryDays),
           revisions: Number(basicPackage.revisions),
@@ -374,7 +391,9 @@ export default function SellPage() {
       if (enableStandard) {
         packagesList.push({
           id: 'pkg-standard',
-          name: standardPackage.title,
+          listingId: '',
+          tier: 'standard',
+          title: standardPackage.title,
           price: Number(standardPackage.price),
           deliveryDays: Number(standardPackage.deliveryDays),
           revisions: Number(standardPackage.revisions),
@@ -385,7 +404,9 @@ export default function SellPage() {
       if (enablePremium) {
         packagesList.push({
           id: 'pkg-premium',
-          name: premiumPackage.title,
+          listingId: '',
+          tier: 'premium',
+          title: premiumPackage.title,
           price: Number(premiumPackage.price),
           deliveryDays: Number(premiumPackage.deliveryDays),
           revisions: Number(premiumPackage.revisions),
@@ -397,60 +418,34 @@ export default function SellPage() {
         ? Math.min(...packagesList.map(p => p.price))
         : Number(basePrice);
 
-      const turnaroundEst = servicePricingMode === 'packages'
-        ? `${basicPackage.deliveryDays}-${enablePremium ? premiumPackage.deliveryDays : standardPackage.deliveryDays} days`
-        : `${deliveryDays} days`;
-
-      // 1. Save to Supabase listings table
-      const { data: dbListing, error: dbErr } = await supabase
-        .from('listings')
-        .insert({
-          title,
-          category,
-          price: startingPrice,
-        basePrice: startingPrice,
-          type: 'service',
-          description,
-          images,
-          seller_id: currentUser.id,
-          startup_id: selectedStartupId || null,
-          location: currentUser.location || 'Campus / Online',
-          status: 'live',
-          delivery_days: deliveryDays,
-          packages: servicePricingMode === 'packages' ? packagesList : null,
-          accept_custom_quotes: acceptCustomQuotes,
-          pricing_mode: servicePricingMode,
-        })
-        .select()
-        .single();
-
-      if (dbErr) {
-        console.warn('Supabase listing insert notice:', dbErr.message);
-      }
-
-      // 2. Also register in local AppContext for instant state reactivity
-      addListing({
+      // Persist listing + service packages directly to Supabase via AppContext.addListing
+      const res = await addListing({
         title,
         category,
-        price: startingPrice,
         basePrice: startingPrice,
+        priceType: servicePricingMode === 'packages' ? 'starting_at' : 'fixed',
         type: 'service',
+        ownerType: activeStartup ? 'startup' : 'profile',
         description,
         images,
         sellerId: currentUser.id,
-        sellerName: currentUser.name,
-        sellerAvatar: currentUser.avatar,
-        startupId: selectedStartupId || undefined,
-        startupName: startupName,
+        startupId: activeStartup ? activeStartup.id : null,
+        startupName,
         location: currentUser.location || 'Campus / Online',
+        campus: currentUser.campus || 'Main Campus',
         status: 'live',
-        pricingMode: servicePricingMode,
+        quantity: 5,
         packages: servicePricingMode === 'packages' ? packagesList : undefined,
         acceptCustomQuotes,
         deliveryDays,
-        views: 1,
-        featured: false,
       });
+
+      if (res.error) {
+        console.error('Failed to publish service:', res.error);
+        toast.error(res.error);
+        setError(res.error);
+        return;
+      }
 
       toast.success('Your startup service is now live on AMPLOFY!');
       navigate('/dashboard?tab=listings');
@@ -463,7 +458,7 @@ export default function SellPage() {
     }
   };
 
-  const activeStartup = startups.find(s => s.id === selectedStartupId);
+  const activeStartup = myStartups.find(s => s.id === selectedStartupId);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
@@ -550,7 +545,7 @@ export default function SellPage() {
                 </button>
               </div>
 
-              {startups.length > 0 ? (
+              {myStartups.length > 0 ? (
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {/* Independent Student Option */}
@@ -572,7 +567,7 @@ export default function SellPage() {
                       </div>
                     </button>
 
-                    {startups.map(s => (
+                    {myStartups.map(s => (
                       <button
                         key={s.id}
                         type="button"

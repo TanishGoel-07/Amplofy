@@ -145,8 +145,10 @@ export interface ServicePackage {
 export interface Listing {
   id: string;
   sellerId: string;
+  sellerName?: string;
+  sellerAvatar?: string;
   type: 'product' | 'service';
-  ownerType: 'profile' | 'startup';
+  ownerType?: 'profile' | 'startup';
   startupId?: string | null;
   startup?: Startup;
   startupName?: string;
@@ -154,8 +156,15 @@ export interface Listing {
   description: string;
   category: string;
   condition?: string;
-  status: 'draft' | 'live' | 'featured' | 'paused';
-  priceType: 'fixed' | 'hourly' | 'starting_at';
+  status: 'draft' | 'live' | 'featured' | 'paused' | 'sold';
+  acceptingOrders?: boolean;
+  transactionStatus?: TransactionStatus | 'out_of_stock';
+  quantity?: number;
+  reservedQuantity?: number;
+  trackCapacity?: boolean;
+  autoClosedOutOfStock?: boolean;
+  priceType?: 'fixed' | 'hourly' | 'starting_at';
+  pricingMode?: 'fixed' | 'hourly' | 'starting_at' | 'packages' | string;
   basePrice: number;
   price?: number;
   deliveryDays?: number;
@@ -167,6 +176,7 @@ export interface Listing {
   rating: number;
   reviewCount: number;
   views: number;
+  featured?: boolean;
   acceptCustomQuotes?: boolean;
   seller?: {
     id: string;
@@ -187,6 +197,7 @@ export interface Listing {
 }
 
 export type OrderStatus =
+  | 'pending'
   | 'inquiry'
   | 'quote_sent'
   | 'accepted'
@@ -194,7 +205,18 @@ export type OrderStatus =
   | 'delivered'
   | 'completed'
   | 'reviewed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'disputed';
+
+export type OrderPaymentStatus =
+  | 'unpaid'
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'refund_pending'
+  | 'refunded'
+  | 'submitted'
+  | 'verified';
 
 export interface Order {
   id: string;
@@ -214,12 +236,46 @@ export interface Order {
   startupName?: string;
   status: OrderStatus;
   amount: number;
+  amountPaise?: number;
+  currency?: string;
   inquiryMessage: string;
+  isEncrypted?: boolean;
   paymentMethod?: string;
   paymentRef?: string;
-  paymentStatus?: 'pending' | 'submitted' | 'verified';
+  paymentStatus?: OrderPaymentStatus;
+  gatewayProvider?: string;
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
+  acceptedAt?: string | null;
+  deliveredAt?: string | null;
+  expectedDeliveryAt?: string | null;
+  isDelayed?: boolean;
+  delayedUntil?: string | null;
+  delayReason?: string | null;
+  delayCount?: number;
+  cancelledBy?: 'buyer' | 'seller' | 'system' | null;
+  cancellationReason?: string | null;
+  cancelledAt?: string | null;
+  disputedAt?: string | null;
+  disputeReason?: string | null;
+  disputeStatus?: 'open' | 'resolved_refund' | 'resolved_release' | 'dismissed' | null;
+  receiptNumber?: string | null;
   createdAt: string;
   notesCount?: number;
+}
+
+export interface SellerLedgerEntry {
+  id: string;
+  orderId: string;
+  sellerId: string;
+  grossAmountPaise: number;
+  platformFeeBps: number;
+  platformFeePaise: number;
+  netAmountPaise: number;
+  currency: string;
+  status: 'escrow_held' | 'held_dispute' | 'available' | 'payout_requested' | 'paid_out' | 'reversed';
+  availableAt?: string | null;
+  createdAt: string;
 }
 
 export interface Quote {
@@ -243,6 +299,7 @@ export interface OrderNote {
   authorName: string;
   authorAvatar?: string;
   body: string;
+  isEncrypted?: boolean;
   attachmentUrl?: string;
   createdAt: string;
 }
@@ -255,10 +312,14 @@ export interface Review {
   reviewerId: string;
   reviewerName: string;
   reviewerAvatar: string;
-  revieweeId: string;
+  revieweeId?: string;
   rating: number;
   comment: string;
-  createdAt: string;
+  createdAt?: string;
+  productId?: string;
+  productTitle?: string;
+  date?: string;
+  verifiedTransaction?: boolean;
 }
 
 export interface Product {
@@ -393,19 +454,6 @@ export interface BlockedUser {
   userName: string;
   userAvatar: string;
   blockedDate: string;
-}
-
-export interface Review {
-  id: string;
-  productId: string;
-  productTitle: string;
-  reviewerId: string;
-  reviewerName: string;
-  reviewerAvatar: string;
-  rating: number;
-  comment: string;
-  date: string;
-  verifiedTransaction: boolean;
 }
 
 export interface Post {

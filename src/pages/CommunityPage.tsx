@@ -413,7 +413,7 @@ export default function CommunityPage() {
                 </p>
 
                 <div className="text-[11px] text-slate-400 pt-1">
-                  Posted on {new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  Posted on {new Date(r.createdAt || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                 </div>
               </div>
             ))}

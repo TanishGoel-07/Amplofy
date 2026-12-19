@@ -48,7 +48,7 @@ export function Avatar({
   return (
     <div className={`relative inline-block shrink-0 ${className}`}>
       <div
-        className={`${sizeClasses} ${roundedClasses} overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center font-semibold text-slate-700 select-none shadow-2xs`}
+        className={`${sizeClasses} ${roundedClasses} overflow-hidden bg-slate-100 dark:bg-teal-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-semibold text-slate-700 dark:text-teal-200 select-none shadow-2xs`}
       >
         {src && !imgError ? (
           <img
@@ -58,18 +58,18 @@ export function Avatar({
             className="w-full h-full object-cover"
           />
         ) : initials ? (
-          <span className="font-medium text-slate-700">{initials}</span>
+          <span className="font-medium text-slate-700 dark:text-teal-200">{initials}</span>
         ) : isStartup ? (
-          <Building2 className="w-1/2 h-1/2 text-slate-400" />
+          <Building2 className="w-1/2 h-1/2 text-slate-400 dark:text-teal-300" />
         ) : (
-          <User className="w-1/2 h-1/2 text-slate-400" />
+          <User className="w-1/2 h-1/2 text-slate-400 dark:text-teal-300" />
         )}
       </div>
 
       {verified && (
         <span
           title="Verified"
-          className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center shadow-xs"
+          className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-white dark:border-slate-800 flex items-center justify-center shadow-xs"
         >
           <svg className="w-2 h-2 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />

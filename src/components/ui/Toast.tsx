@@ -65,27 +65,27 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
               key={t.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-3 p-4 rounded-xl shadow-lg border text-sm transition-all duration-200 animate-slide-up bg-white ${
+              className={`pointer-events-auto flex items-start gap-3 p-4 rounded-xl shadow-lg border text-sm transition-all duration-200 animate-slide-up bg-white dark:bg-slate-800 ${
                 isSuccess
-                  ? 'border-emerald-200 text-emerald-900'
+                  ? 'border-emerald-200 text-emerald-900 dark:border-green-500/30 dark:text-green-300'
                   : isError
-                  ? 'border-rose-200 text-rose-900'
-                  : 'border-slate-200 text-slate-800'
+                  ? 'border-rose-200 text-rose-900 dark:border-red-500/30 dark:text-red-300'
+                  : 'border-slate-200 text-slate-800 dark:border-teal-500/30 dark:text-teal-300'
               }`}
             >
               <div className="shrink-0 mt-0.5">
-                {isSuccess && <CheckCircle2 className="w-5 h-5 text-emerald-600" />}
-                {isError && <AlertCircle className="w-5 h-5 text-rose-600" />}
-                {!isSuccess && !isError && <Info className="w-5 h-5 text-teal-600" />}
+                {isSuccess && <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-green-400" />}
+                {isError && <AlertCircle className="w-5 h-5 text-rose-600 dark:text-red-400" />}
+                {!isSuccess && !isError && <Info className="w-5 h-5 text-teal-600 dark:text-teal-400" />}
               </div>
               <div className="flex-1 min-w-0">
                 {t.title && <h5 className="font-semibold text-xs mb-0.5">{t.title}</h5>}
-                <p className="text-xs text-slate-600 leading-snug">{t.message}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">{t.message}</p>
               </div>
               <button
                 type="button"
                 onClick={() => removeToast(t.id)}
-                className="text-slate-400 hover:text-slate-600 p-1 -mr-1 -mt-1 rounded-md"
+                className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 p-1 -mr-1 -mt-1 rounded-md"
                 aria-label="Dismiss toast"
               >
                 <X className="w-4 h-4" />

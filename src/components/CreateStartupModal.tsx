@@ -248,11 +248,11 @@ export default function CreateStartupModal({ isOpen, onClose, onSuccess }: Creat
                     </label>
                     <select
                       value={category}
-                      onChange={e => setCategory(e.target.value)}
+                      onChange={e => setCategory(e.target.value as any)}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#0F766E]"
                     >
                       {CATEGORIES.map(cat => (
-                        <option key={cat.id} value={cat.name}>
+                        <option key={cat.name} value={cat.name}>
                           {cat.name}
                         </option>
                       ))}

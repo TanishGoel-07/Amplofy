@@ -11,7 +11,7 @@ import { RespondLookingForModal } from '@/components/RespondLookingForModal';
 import { CreateLookingForModal } from '@/components/CreateLookingForModal';
 import { Button } from '@/components/ui/Button';
 
-const CATEGORY_TABS: { id: LookingForCategory | 'all'; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
+const CATEGORY_TABS: { id: LookingForCategory | 'all'; label: string; icon: React.ComponentType<{ size?: string | number; className?: string }> }[] = [
   { id: 'all', label: 'All Requests', icon: Sparkles },
   { id: 'co-founder', label: 'Co-Founders', icon: Rocket },
   { id: 'designer-dev', label: 'Design & Dev', icon: Palette },
@@ -93,7 +93,7 @@ export default function LookingForPage() {
   const hasActiveFilters = activeCategory !== 'all' || selectedCollege !== 'all' || selectedCompensation !== 'all' || selectedLocation !== 'all' || !!searchQuery.trim();
 
   return (
-    <div className="min-h-screen bg-slate-50/60 pb-16">
+    <div className="min-h-screen bg-slate-50/60 dark:bg-[#070B12] pb-16">
       {/* Hero Banner */}
       <div className="bg-gradient-to-b from-teal-900 via-teal-800 to-teal-900 text-white pt-10 pb-14 px-4 sm:px-6 relative overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px] opacity-10 pointer-events-none" />
@@ -150,7 +150,7 @@ export default function LookingForPage() {
       {/* Main Content Area */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 -mt-6">
         {/* Search & Filter Header Card */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 mb-6">
+        <div className="bg-white dark:bg-[#0E1420] rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-4 sm:p-5 mb-6">
           {/* Top row: Search input + dropdowns */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
             <div className="md:col-span-2 relative">
@@ -160,12 +160,12 @@ export default function LookingForPage() {
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Search by role, startup, skills (e.g. streetwear, Figma, AI, TikTok)..."
-                className="w-full pl-9 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:border-teal-500"
+                className="w-full pl-9 pr-8 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-teal-500"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
                 >
                   <X size={15} />
                 </button>
@@ -177,7 +177,7 @@ export default function LookingForPage() {
               <select
                 value={selectedCollege}
                 onChange={e => setSelectedCollege(e.target.value)}
-                className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:border-teal-500 font-medium"
+                className="w-full py-2.5 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-teal-500 font-medium"
               >
                 <option value="all">All Campuses</option>
                 {colleges.map(c => (
@@ -191,7 +191,7 @@ export default function LookingForPage() {
               <select
                 value={selectedCompensation}
                 onChange={e => setSelectedCompensation(e.target.value as CompensationType | 'all')}
-                className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:border-teal-500 font-medium"
+                className="w-full py-2.5 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-teal-500 font-medium"
               >
                 <option value="all">All Perks / Compensation</option>
                 <option value="paid">💰 Paid / Hourly</option>
@@ -205,7 +205,7 @@ export default function LookingForPage() {
           </div>
 
           {/* Category Tabs Strip */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100 dark:border-slate-800">
             {CATEGORY_TABS.map(tab => {
               const Icon = tab.icon;
               const isActive = activeCategory === tab.id;
@@ -216,7 +216,7 @@ export default function LookingForPage() {
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                     isActive
                       ? 'bg-teal-700 text-white shadow-xs'
-                      : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600'
+                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400'
                   }`}
                 >
                   <Icon size={13} />
@@ -238,8 +238,8 @@ export default function LookingForPage() {
 
         {/* Results Counter */}
         <div className="flex items-center justify-between mb-4 px-1">
-          <p className="text-xs sm:text-sm text-slate-500 font-medium">
-            Showing <span className="font-bold text-slate-900">{filteredRequests.length}</span> {filteredRequests.length === 1 ? 'opportunity' : 'opportunities'}
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">
+            Showing <span className="font-bold text-slate-900 dark:text-white">{filteredRequests.length}</span> {filteredRequests.length === 1 ? 'opportunity' : 'opportunities'}
           </p>
         </div>
 
@@ -257,12 +257,12 @@ export default function LookingForPage() {
             ))}
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto shadow-xs">
-            <div className="w-14 h-14 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center mx-auto mb-3">
+          <div className="bg-white dark:bg-[#0E1420] rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center max-w-lg mx-auto shadow-xs">
+            <div className="w-14 h-14 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-2xl flex items-center justify-center mx-auto mb-3">
               <Search size={24} />
             </div>
-            <h3 className="font-bold text-slate-900 text-base">No matching requests found</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+            <h3 className="font-bold text-slate-900 dark:text-white text-base">No matching requests found</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
               We couldn't find any startup opportunities matching your current filters.
             </p>
             <div className="flex items-center justify-center gap-3 mt-4">

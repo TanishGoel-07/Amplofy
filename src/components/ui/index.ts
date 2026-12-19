@@ -8,3 +8,4 @@ export * from './Modal';
 export * from './Tabs';
 export * from './Skeleton';
 export * from './Toast';
+export { default as AnimatedCounter } from './AnimatedCounter';

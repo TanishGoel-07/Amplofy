@@ -15,7 +15,7 @@ interface CreateLookingForModalProps {
   preselectedStartupId?: string;
 }
 
-const CATEGORY_OPTIONS: { id: LookingForCategory; label: string; desc: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
+const CATEGORY_OPTIONS: { id: LookingForCategory; label: string; desc: string; icon: React.ComponentType<{ size?: string | number; className?: string }> }[] = [
   { id: 'co-founder', label: 'Co-Founder', desc: 'Find a technical or business co-founder', icon: Rocket },
   { id: 'designer-dev', label: 'Designer or Developer', desc: 'UI/UX, apparel, graphic, or web/mobile dev', icon: Palette },
   { id: 'marketing', label: 'Marketing Collaborators', desc: 'Campus ambassadors, TikTok, outreach leads', icon: Megaphone },
@@ -40,7 +40,7 @@ export const CreateLookingForModal: React.FC<CreateLookingForModalProps> = ({
   preselectedStartupId,
 }) => {
   const { startups, currentUser, addLookingForRequest } = useApp();
-  const { showToast } = useToast();
+  const { toast } = useToast();
 
   // Find user's startups or default to list
   const userStartups = startups.filter(s => s.ownerId === currentUser?.id);
@@ -68,13 +68,13 @@ export const CreateLookingForModal: React.FC<CreateLookingForModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) {
-      showToast('Please fill out the title and description.', 'error');
+      toast.error('Please fill out the title and description.');
       return;
     }
 
     const startup = startups.find(s => s.id === selectedStartupId) || availableStartups[0];
     if (!startup) {
-      showToast('Please select a startup.', 'error');
+      toast.error('Please select a startup.');
       return;
     }
 
@@ -109,13 +109,13 @@ export const CreateLookingForModal: React.FC<CreateLookingForModalProps> = ({
       });
 
       if (res.error) {
-        showToast(res.error, 'error');
+        toast.error(res.error);
       } else {
-        showToast('Looking For opportunity posted to campus board!', 'success');
+        toast.success('Looking For opportunity posted to campus board!');
         onClose();
       }
-    } catch (err) {
-      showToast('Failed to create request. Please try again.', 'error');
+    } catch {
+      toast.error('Failed to create request. Please try again.');
     } finally {
       setSubmitting(false);
     }

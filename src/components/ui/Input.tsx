@@ -32,14 +32,14 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-xs font-semibold text-slate-700 mb-1.5 uppercase tracking-wider"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider"
           >
             {label}
           </label>
         )}
         <div className="relative flex items-center">
           {leftIcon && (
-            <div className="absolute left-3 pointer-events-none text-slate-400 flex items-center">
+            <div className="absolute left-3.5 pointer-events-none text-slate-400 dark:text-slate-500 flex items-center">
               {leftIcon}
             </div>
           )}
@@ -47,23 +47,23 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             ref={ref}
             disabled={disabled}
-            className={`w-full bg-white border rounded-lg py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
-              leftIcon ? 'pl-9' : 'pl-3.5'
-            } ${rightIcon ? 'pr-9' : 'pr-3.5'} ${
-              error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-slate-200'
+            className={`w-full bg-white dark:bg-[#070B12] border rounded-xl py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:bg-slate-50 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed ${
+              leftIcon ? 'pl-10' : 'pl-3.5'
+            } ${rightIcon ? 'pr-10' : 'pr-3.5'} ${
+              error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-slate-200 dark:border-slate-700/80'
             } ${className}`}
             {...props}
           />
           {rightIcon && (
-            <div className="absolute right-3 text-slate-400 flex items-center">
+            <div className="absolute right-3.5 text-slate-400 dark:text-slate-500 flex items-center">
               {rightIcon}
             </div>
           )}
         </div>
         {error ? (
-          <p className="mt-1 text-xs text-rose-600 font-medium">{error}</p>
+          <p className="mt-1 text-xs text-rose-600 dark:text-rose-400 font-medium">{error}</p>
         ) : helperText ? (
-          <p className="mt-1 text-xs text-slate-500">{helperText}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{helperText}</p>
         ) : null}
       </div>
     );
@@ -101,7 +101,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-xs font-semibold text-slate-700 mb-1.5 uppercase tracking-wider"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider"
           >
             {label}
           </label>
@@ -111,15 +111,15 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           ref={ref}
           disabled={disabled}
           rows={rows}
-          className={`w-full bg-white border rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
-            error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-slate-200'
+          className={`w-full bg-white dark:bg-[#070B12] border rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:bg-slate-50 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed ${
+            error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-slate-200 dark:border-slate-700/80'
           } ${className}`}
           {...props}
         />
         {error ? (
-          <p className="mt-1 text-xs text-rose-600 font-medium">{error}</p>
+          <p className="mt-1 text-xs text-rose-600 dark:text-rose-400 font-medium">{error}</p>
         ) : helperText ? (
-          <p className="mt-1 text-xs text-slate-500">{helperText}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{helperText}</p>
         ) : null}
       </div>
     );
@@ -159,7 +159,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         {label && (
           <label
             htmlFor={selectId}
-            className="block text-xs font-semibold text-slate-700 mb-1.5 uppercase tracking-wider"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider"
           >
             {label}
           </label>
@@ -168,13 +168,13 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           id={selectId}
           ref={ref}
           disabled={disabled}
-          className={`w-full bg-white border rounded-lg px-3.5 py-2 text-sm text-slate-900 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed ${
-            error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-slate-200'
+          className={`w-full bg-white dark:bg-[#070B12] border rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:bg-slate-50 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed ${
+            error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-slate-200 dark:border-slate-700/80'
           } ${className}`}
           {...props}
         >
           {options
-            ? options.map(opt => (
+            ? options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -182,9 +182,9 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             : children}
         </select>
         {error ? (
-          <p className="mt-1 text-xs text-rose-600 font-medium">{error}</p>
+          <p className="mt-1 text-xs text-rose-600 dark:text-rose-400 font-medium">{error}</p>
         ) : helperText ? (
-          <p className="mt-1 text-xs text-slate-500">{helperText}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{helperText}</p>
         ) : null}
       </div>
     );

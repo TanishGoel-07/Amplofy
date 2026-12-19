@@ -101,7 +101,9 @@ export default function ContactSellerModal({
                 {seller?.name || 'Campus Member'}
               </h4>
               {seller?.isVerified && (
-                <ShieldCheck className="w-4 h-4 text-[#0F766E] shrink-0" title="Verified Campus Member" />
+                <span title="Verified Campus Member">
+                  <ShieldCheck className="w-4 h-4 text-[#0F766E] shrink-0" />
+                </span>
               )}
             </div>
             <p className="text-xs text-slate-500 truncate">

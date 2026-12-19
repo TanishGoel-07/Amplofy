@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -20,8 +20,20 @@ import {
   Layers,
   ChevronRight,
   Info,
+  XCircle,
+  CalendarClock,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import {
+  getBuyerCancelWindow,
+  getSellerActionWindow,
+  canSellerDelayOrder,
+  canBuyerOpenDispute,
+  formatINR,
+  formatRemainingDuration,
+  buildDelayApologyPreview,
+  buildCancellationApologyPreview,
+} from '@/lib/orderLifecycle';
 import { StatusChip } from '@/components/ui/Chip';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -43,6 +55,7 @@ const PIPELINE_STEPS: { key: OrderStatus; label: string; desc: string }[] = [
 
 function getPipelineIndex(status: OrderStatus): number {
   const map: Record<OrderStatus, number> = {
+    pending: 0,
     inquiry: 0,
     quote_sent: 1,
     accepted: 2,
@@ -51,6 +64,7 @@ function getPipelineIndex(status: OrderStatus): number {
     completed: 5,
     reviewed: 6,
     cancelled: -1,
+    disputed: -1,
   };
   return map[status] ?? 0;
 }
@@ -64,6 +78,9 @@ export default function OrderDetailPage() {
     orderNotes,
     currentUser,
     updateOrderStatus,
+    delayOrder,
+    cancelOrder,
+    openDispute,
     addOrderNote,
     addReview,
     listings,
@@ -74,6 +91,30 @@ export default function OrderDetailPage() {
   const [attachmentUrl, setAttachmentUrl] = useState('');
   const [showAttachmentInput, setShowAttachmentInput] = useState(false);
   const [isPostingNote, setIsPostingNote] = useState(false);
+
+  // Live clock for 5-min buyer & 5-hour seller windows
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 10_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Delay & Cancel modals
+  const [isDelayModalOpen, setIsDelayModalOpen] = useState(false);
+  const [delayDateTime, setDelayDateTime] = useState(() => {
+    const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    return d.toISOString().slice(0, 16);
+  });
+  const [delayReason, setDelayReason] = useState('');
+  const [isSubmittingDelay, setIsSubmittingDelay] = useState(false);
+
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
+
+  const [isDisputeModalOpen, setIsDisputeModalOpen] = useState(false);
+  const [disputeReason, setDisputeReason] = useState('');
+  const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
 
   // Contact seller modal
   const [isContactOpen, setIsContactOpen] = useState(false);
@@ -116,9 +157,72 @@ export default function OrderDetailPage() {
     );
   }
 
-  const isBuyer = currentUser?.id === order.buyerId || currentUser?.accountType === 'buyer';
-  const isSeller = !isBuyer;
+  const isBuyer = currentUser?.id === order.buyerId;
+  const isSeller = currentUser?.id === order.sellerId;
   const currentStepIndex = getPipelineIndex(order.status);
+
+  const buyerCancelWindow = getBuyerCancelWindow(order, nowMs);
+  const sellerActionWindow = getSellerActionWindow(order, nowMs);
+  const sellerDelayWindow = canSellerDelayOrder(order, nowMs);
+  const buyerDisputeCheck = canBuyerOpenDispute(order, nowMs);
+
+  const handleDisputeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (disputeReason.trim().length < 10) {
+      toast.error('Please describe the issue in at least 10 characters.');
+      return;
+    }
+    setIsSubmittingDispute(true);
+    const res = await openDispute(order.id, disputeReason.trim());
+    setIsSubmittingDispute(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    setIsDisputeModalOpen(false);
+    setDisputeReason('');
+    toast.success('Dispute opened & escrow settlement frozen pending review.');
+  };
+
+  const handleDelaySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!delayDateTime || delayReason.trim().length < 10) {
+      toast.error('Please enter a future delivery date and a clear reason (min 10 characters).');
+      return;
+    }
+    setIsSubmittingDelay(true);
+    const res = await delayOrder(order.id, new Date(delayDateTime).toISOString(), delayReason.trim());
+    setIsSubmittingDelay(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    setIsDelayModalOpen(false);
+    setDelayReason('');
+    toast.success('Order delayed & formal apology sent to buyer.');
+  };
+
+  const handleCancelSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (cancelReason.trim().length < 5) {
+      toast.error('Please enter a brief cancellation reason (min 5 characters).');
+      return;
+    }
+    setIsSubmittingCancel(true);
+    const res = await cancelOrder(order.id, cancelReason.trim());
+    setIsSubmittingCancel(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    setIsCancelModalOpen(false);
+    setCancelReason('');
+    toast.success(
+      res.refundStatus === 'refunded'
+        ? 'Order cancelled, full refund initiated, and apology dispatched.'
+        : 'Order cancelled and notice dispatched.',
+    );
+  };
 
   // Handler: Add Order Note
   const handleAddNote = async (e: React.FormEvent) => {
@@ -235,7 +339,7 @@ export default function OrderDetailPage() {
         {/* Action Buttons based on status & role */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Seller actions */}
-          {isSeller && order.status === 'inquiry' && (
+          {isSeller && (order.status === 'inquiry' || order.status === 'pending') && (
             <Button
               variant="primary"
               size="sm"
@@ -243,11 +347,11 @@ export default function OrderDetailPage() {
                 handleUpdateStatus(
                   'in_progress',
                   'In Progress',
-                  'Seller accepted inquiry and moved order into progress.'
+                  'Seller accepted order and moved work into progress.'
                 )
               }
             >
-              Accept Inquiry & Start Work
+              Accept Order &amp; Start Work
             </Button>
           )}
 
@@ -266,6 +370,54 @@ export default function OrderDetailPage() {
             >
               <FileCheck className="w-4 h-4" />
               <span>Mark Delivered</span>
+            </Button>
+          )}
+
+          {isSeller && sellerDelayWindow.allowed && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsDelayModalOpen(true)}
+              className="inline-flex items-center gap-1.5"
+            >
+              <CalendarClock className="w-4 h-4 text-amber-600" />
+              <span>Delay Order</span>
+            </Button>
+          )}
+
+          {isSeller && sellerActionWindow.allowed && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsCancelModalOpen(true)}
+              className="inline-flex items-center gap-1.5 text-red-600 hover:bg-red-50"
+            >
+              <XCircle className="w-4 h-4" />
+              <span>Cancel Order</span>
+            </Button>
+          )}
+
+          {isBuyer && buyerCancelWindow.allowed && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsCancelModalOpen(true)}
+              className="inline-flex items-center gap-1.5 text-red-600 hover:bg-red-50"
+            >
+              <XCircle className="w-4 h-4" />
+              <span>Cancel ({formatRemainingDuration(buyerCancelWindow.remainingMs)} left)</span>
+            </Button>
+          )}
+
+          {isBuyer && buyerDisputeCheck.allowed && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsDisputeModalOpen(true)}
+              className="inline-flex items-center gap-1.5 text-amber-800 border-amber-300 bg-amber-50 hover:bg-amber-100"
+            >
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <span>Raise Dispute</span>
             </Button>
           )}
 
@@ -319,6 +471,80 @@ export default function OrderDetailPage() {
           )}
         </div>
       </div>
+
+      {/* LIFECYCLE POLICY, DELAY & CANCELLATION BANNERS */}
+      {order.status === 'cancelled' && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex items-start gap-3">
+          <XCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <div className="text-xs text-red-900 space-y-1">
+            <p className="font-bold text-sm">
+              Order Cancelled by {order.cancelledBy === 'seller' ? 'Seller' : 'Buyer'}
+              {order.paymentStatus === 'refunded' ? ' — Full Refund Initiated' : ''}
+            </p>
+            {order.cancellationReason && (
+              <p>Reason: {order.cancellationReason}</p>
+            )}
+            {order.paymentStatus === 'refunded' && (
+              <p className="font-medium text-red-800">
+                Refund Status: Processed via payment gateway (5–7 business days to original payment method).
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {order.status === 'disputed' && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+          <div className="text-xs text-amber-950 space-y-1">
+            <p className="font-bold text-sm">
+              Order Under Dispute — Escrow Settlement Frozen
+            </p>
+            {order.disputeReason && <p>Reason: {order.disputeReason}</p>}
+            <p className="text-amber-800">
+              Funds remain safely held in escrow until resolved.{' '}
+              <Link to="/help" className="underline font-semibold">
+                View dispute &amp; refund policy
+              </Link>
+            </p>
+          </div>
+        </div>
+      )}
+
+      {order.isDelayed && order.status !== 'cancelled' && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3">
+          <CalendarClock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+          <div className="text-xs text-amber-950 space-y-1">
+            <p className="font-bold text-sm">
+              Delivery Rescheduled{order.delayedUntil ? ` to ${new Date(order.delayedUntil).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
+            </p>
+            {order.delayReason && <p>Apology &amp; Reason: {order.delayReason}</p>}
+          </div>
+        </div>
+      )}
+
+      {order.status !== 'cancelled' && order.status !== 'delivered' && order.status !== 'completed' && order.status !== 'reviewed' && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          {isBuyer && (
+            <span className="inline-flex items-center gap-1.5">
+              <Info className="w-4 h-4 text-[#0F766E]" />
+              {buyerCancelWindow.allowed
+                ? `Buyer cancellation window active: ${formatRemainingDuration(buyerCancelWindow.remainingMs)} remaining (full refund if paid).`
+                : 'Buyer 5-minute cancellation window has closed.'}
+            </span>
+          )}
+          {isSeller && (
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-[#0F766E]" />
+              {sellerDelayWindow.allowed
+                ? `Seller delay / cancellation window: ${formatRemainingDuration(sellerDelayWindow.remainingMs)} remaining from order acceptance.`
+                : order.acceptedAt || order.status === 'in_progress' || order.status === 'accepted'
+                  ? 'Seller 5-hour delay/cancellation window has expired — delivery is now mandatory.'
+                  : '5-hour seller delay/cancellation window starts once order is accepted or paid.'}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* 7-STEP PIPELINE STATUS TIMELINE */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
@@ -599,25 +825,70 @@ export default function OrderDetailPage() {
                   {order.listingType || 'Campus Service'}
                 </p>
                 <div className="text-xs font-extrabold text-[#0F766E]">
-                  ${Number(order.amount || 0).toFixed(2)}
+                  {formatINR(order.amount || 0)}
                 </div>
               </div>
             </div>
 
-            {/* Pricing details */}
+            {/* Pricing & Payment Receipt details */}
             <div className="space-y-2 text-xs border-t border-slate-100 pt-3">
               <div className="flex items-center justify-between text-slate-600">
                 <span>Agreed Price</span>
-                <span className="font-semibold text-slate-900">${Number(order.amount || 0).toFixed(2)}</span>
+                <span className="font-semibold text-slate-900">{formatINR(order.amount || 0)}</span>
               </div>
               <div className="flex items-center justify-between text-slate-600">
                 <span>Platform Fee</span>
-                <span className="font-semibold text-emerald-600">$0.00 (Student)</span>
+                <span className="font-semibold text-emerald-600">₹0 (Student)</span>
               </div>
               <div className="flex items-center justify-between font-bold text-slate-900 pt-2 border-t border-slate-100 text-sm">
-                <span>Total</span>
-                <span className="text-[#0F766E]">${Number(order.amount || 0).toFixed(2)}</span>
+                <span>Total (INR)</span>
+                <span className="text-[#0F766E]">{formatINR(order.amount || 0)}</span>
               </div>
+
+              {(order.receiptNumber || order.paymentRef || order.paymentStatus) && (
+                <div className="mt-3 pt-3 border-t border-dashed border-slate-200 space-y-1.5 text-[11px] text-slate-600">
+                  {order.receiptNumber && (
+                    <div className="flex items-center justify-between">
+                      <span>Receipt No.</span>
+                      <span className="font-mono font-bold text-slate-900">{order.receiptNumber}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span>Payment Status</span>
+                    <span className="font-semibold uppercase text-[#0F766E]">
+                      {order.paymentStatus || 'unpaid'}
+                    </span>
+                  </div>
+                  {order.paymentMethod && (
+                    <div className="flex items-center justify-between">
+                      <span>Method</span>
+                      <span className="font-semibold uppercase text-slate-800">{order.paymentMethod}</span>
+                    </div>
+                  )}
+                  {order.paymentRef && (
+                    <div className="flex items-center justify-between">
+                      <span>Gateway Ref</span>
+                      <span className="font-mono text-slate-800 truncate max-w-[140px]" title={order.paymentRef}>
+                        {order.paymentRef}
+                      </span>
+                    </div>
+                  )}
+                  <div className="pt-1.5 flex items-center justify-between">
+                    <Link to="/help" className="text-[#0F766E] font-semibold hover:underline">
+                      Policies &amp; Help
+                    </Link>
+                    {order.receiptNumber && (
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="text-slate-700 font-semibold hover:text-[#0F766E] underline"
+                      >
+                        Print Receipt
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -746,6 +1017,164 @@ export default function OrderDetailPage() {
               disabled={isSubmittingReview}
             >
               {isSubmittingReview ? 'Submitting...' : 'Publish Review'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delay Order Modal (Seller, within 5 hours) */}
+      <Modal
+        isOpen={isDelayModalOpen}
+        onClose={() => !isSubmittingDelay && setIsDelayModalOpen(false)}
+        title="Delay Delivery & Send Formal Apology"
+        size="md"
+      >
+        <form onSubmit={handleDelaySubmit} className="space-y-4 py-2">
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+            You have <span className="font-bold">{formatRemainingDuration(sellerDelayWindow.remainingMs)}</span> remaining in your 5-hour window to reschedule delivery. A formal apology will be sent automatically to the buyer.
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Revised Delivery Date &amp; Time
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={delayDateTime}
+              onChange={e => setDelayDateTime(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Professional Reason (min 10 characters)
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={delayReason}
+              onChange={e => setDelayReason(e.target.value)}
+              placeholder="Explain clearly why the order requires additional time..."
+              className="w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
+            />
+          </div>
+
+          {delayReason.trim().length >= 10 && delayDateTime && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
+              <p className="font-bold text-slate-800">Formal Apology Preview:</p>
+              <p>{buildDelayApologyPreview(new Date(delayDateTime).toISOString(), delayReason)}</p>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setIsDelayModalOpen(false)} disabled={isSubmittingDelay}>
+              Back
+            </Button>
+            <Button type="submit" variant="primary" size="sm" disabled={isSubmittingDelay}>
+              {isSubmittingDelay ? 'Sending...' : 'Confirm Delay & Send Apology'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Cancel Order Modal (Buyer <= 5 min, Seller <= 5 hr) */}
+      <Modal
+        isOpen={isCancelModalOpen}
+        onClose={() => !isSubmittingCancel && setIsCancelModalOpen(false)}
+        title={isSeller ? 'Cancel Order & Issue Full Refund' : 'Cancel Order'}
+        size="md"
+      >
+        <form onSubmit={handleCancelSubmit} className="space-y-4 py-2">
+          <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-900">
+            {order.paymentStatus === 'paid'
+              ? 'This order is already paid. Cancelling will automatically trigger a full refund via the payment gateway and send a formal notice.'
+              : 'This will cancel the order and notify the other party immediately.'}
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Reason for Cancellation (min 5 characters)
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={cancelReason}
+              onChange={e => setCancelReason(e.target.value)}
+              placeholder={isSeller ? 'e.g. Unexpected unavailability / unable to fulfill requirements...' : 'e.g. Ordered incorrect package tier...'}
+              className="w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+            />
+          </div>
+
+          {cancelReason.trim().length >= 5 && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
+              <p className="font-bold text-slate-800">Notice Preview:</p>
+              <p>
+                {buildCancellationApologyPreview(
+                  isSeller ? 'seller' : 'buyer',
+                  cancelReason,
+                  order.paymentStatus === 'paid',
+                )}
+              </p>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setIsCancelModalOpen(false)} disabled={isSubmittingCancel}>
+              Keep Order
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={isSubmittingCancel}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {isSubmittingCancel ? 'Cancelling...' : 'Confirm Cancellation'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Raise Dispute Modal (Buyer: missed deadline or delivered quality issue) */}
+      <Modal
+        isOpen={isDisputeModalOpen}
+        onClose={() => !isSubmittingDispute && setIsDisputeModalOpen(false)}
+        title="Raise Order Dispute"
+        size="md"
+      >
+        <form onSubmit={handleDisputeSubmit} className="space-y-4 py-2">
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-950">
+            Opening a dispute immediately places escrow settlement on hold so funds cannot be released until the issue is reviewed.
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Describe the Issue (min 10 characters)
+            </label>
+            <textarea
+              rows={4}
+              required
+              value={disputeReason}
+              onChange={e => setDisputeReason(e.target.value)}
+              placeholder="Explain whether the seller missed the delivery deadline or how the deliverable fell short of requirements..."
+              className="w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setIsDisputeModalOpen(false)} disabled={isSubmittingDispute}>
+              Back
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={isSubmittingDispute}
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {isSubmittingDispute ? 'Opening Dispute...' : 'Submit Dispute & Hold Escrow'}
             </Button>
           </div>
         </form>

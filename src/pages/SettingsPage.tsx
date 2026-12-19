@@ -16,11 +16,16 @@ import {
   ExternalLink,
   Save,
   Check,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/Button';
 import { VerificationBadge, TopRatedBadge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
+import { useTheme } from '@/context/ThemeContext';
+import ThemeToggle from '@/components/ThemeToggle';
 
 const CAMPUSES = [
   'MIT',
@@ -68,7 +73,9 @@ export default function SettingsPage() {
     startups,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'contact' | 'account' | 'startup' | 'security'>('profile');
+  const { theme, resolvedTheme, setTheme } = useTheme();
+
+  const [activeTab, setActiveTab] = useState<'profile' | 'contact' | 'appearance' | 'account' | 'startup' | 'security'>('profile');
   const [isSaving, setIsSaving] = useState(false);
 
   // Profile fields
@@ -186,11 +193,24 @@ export default function SettingsPage() {
 
             <button
               type="button"
+              onClick={() => setActiveTab('appearance')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                activeTab === 'appearance'
+                  ? 'bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Sun className="w-4 h-4" />
+              <span>Appearance &amp; Theme</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab('account')}
               className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                 activeTab === 'account'
-                  ? 'bg-teal-50 text-[#0F766E]'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  ? 'bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <ShieldCheck className="w-4 h-4" />
@@ -412,6 +432,78 @@ export default function SettingsPage() {
                 </Button>
               </div>
             </form>
+          )}
+
+          {/* TAB: APPEARANCE & THEME */}
+          {activeTab === 'appearance' && (
+            <div className="bg-white dark:bg-[#0E1420] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-2xs space-y-6">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">Appearance &amp; Theme</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Customize how AMPLOFY looks on your device. Choose between Light, Dark, or System Sync.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <ThemeToggle variant="segmented" />
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setTheme('light')}
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                      theme === 'light'
+                        ? 'bg-teal-50/50 border-[#0F766E] ring-2 ring-[#0F766E]/20'
+                        : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center mb-3">
+                      <Sun className="w-5 h-5" />
+                    </div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">Light Mode</h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                      Crisp, high-contrast surfaces optimized for daylight focus.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTheme('dark')}
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                      theme === 'dark'
+                        ? 'bg-teal-950/40 border-teal-500 ring-2 ring-teal-500/20'
+                        : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-slate-900 text-teal-300 flex items-center justify-center mb-3 border border-slate-800">
+                      <Moon className="w-5 h-5" />
+                    </div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">Dark Mode</h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                      Deep obsidian background with lustrous gold &amp; peacock teal tokens.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTheme('system')}
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                      theme === 'system'
+                        ? 'bg-teal-50/50 dark:bg-teal-950/40 border-[#0F766E] dark:border-teal-500 ring-2 ring-teal-500/20'
+                        : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center mb-3">
+                      <Monitor className="w-5 h-5" />
+                    </div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">System Auto</h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                      Syncs automatically with your operating system preference.
+                    </p>
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* TAB 3: ACCOUNT TYPE & BADGES */}

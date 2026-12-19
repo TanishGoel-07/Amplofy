@@ -17,7 +17,7 @@ export function Skeleton({
 
   return (
     <div
-      className={`animate-pulse bg-slate-200/80 ${roundedClass} ${className}`}
+      className={`animate-pulse bg-slate-200/80 dark:bg-slate-800 ${roundedClass} ${className}`}
       {...props}
     />
   );
@@ -25,7 +25,7 @@ export function Skeleton({
 
 export function CardSkeleton() {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+    <div className="bg-white dark:bg-[#0E1420] rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
       {/* 4:3 image skeleton */}
       <Skeleton className="aspect-[4/3] w-full rounded-lg" />
       {/* Badge + Price row */}
@@ -36,7 +36,7 @@ export function CardSkeleton() {
       {/* Title */}
       <Skeleton className="h-4 w-3/4 rounded" />
       {/* Seller info */}
-      <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+      <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
         <Skeleton variant="circular" className="w-6 h-6" />
         <Skeleton className="h-3 w-28 rounded" />
       </div>
